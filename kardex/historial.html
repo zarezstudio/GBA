@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kardex | GBA Alimentos</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <script src="/js/app.js" defer></script>
+</head>
+<body data-page="kardex">
+  <header id="app-header" class="topbar"></header>
+  <main class="main-content">
+    <div id="toast" class="toast hidden" role="status"></div>
+    <div class="page-heading"><div><p class="eyebrow">TRAZABILIDAD</p><h1>Kardex</h1>
+      <p class="muted">Historial inmutable de entradas, salidas y ajustes.</p></div></div>
+    <div class="card filter-bar">
+      <label>Tarima<input id="filter-tarima" placeholder="Buscar tarima"></label>
+      <label>Producto<select id="filter-producto"></select></label>
+      <button id="clear-filters" class="button secondary" type="button">Limpiar filtros</button>
+    </div>
+    <div class="card table-card"><div class="table-wrap"><table>
+      <thead><tr><th>Fecha / captura</th><th>Movimiento</th><th>Tarima / producto</th><th>Origen → destino</th><th>Cantidad</th><th>Saldo después</th><th>Usuario</th></tr></thead>
+      <tbody id="movimiento-rows"></tbody>
+    </table></div></div>
+  </main>
+</body>
+</html>

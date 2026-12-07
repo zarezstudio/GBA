@@ -1,0 +1,18 @@
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_authz_core.c>
+  <FilesMatch "^\.">
+    Require all denied
+  </FilesMatch>
+  <FilesMatch "^(README|.*\.sql)$">
+    Require all denied
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^app/([a-f0-9]{32})/?$ router.php?route=$1 [QSA,L]
+  RewriteRule ^(?:captura|kardex|existencias|ordenes|catalogos|api/config|api/scripts|database|scss)/ - [F,L,NC]
+  RewriteRule ^(?:config|scripts|tests)/ - [F,L,NC]
+</IfModule>

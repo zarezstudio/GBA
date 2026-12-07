@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#153d32">
+  <title>Iniciar sesión | GBA Alimentos</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <script src="/js/app.js" defer></script>
+</head>
+<body class="login-page" data-page="login">
+  <main class="login-card">
+    <div class="brand-mark">GBA</div>
+    <p class="eyebrow">ALMACÉN CENTRAL · JACONA, MICHOACÁN</p>
+    <h1>Kardex de inventario</h1>
+    <p class="muted">Control de existencias por tarima y almacén.</p>
+    <form id="login-form" class="stack">
+      <label>Usuario<input name="nombre_usuario" autocomplete="username" required autofocus></label>
+      <label>Contraseña<input name="contrasena" type="password" autocomplete="current-password" required></label>
+      <button class="button primary full" type="submit">Iniciar sesión</button>
+    </form>
+    <p id="login-error" class="message error hidden" role="alert"></p>
+    <p class="demo-hint">Usuarios de prueba disponibles en el README.</p>
+  </main>
+</body>
+</html>

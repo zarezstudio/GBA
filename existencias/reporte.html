@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Existencias | GBA Alimentos</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <script src="/js/app.js" defer></script>
+</head>
+<body data-page="existencias">
+  <header id="app-header" class="topbar"></header>
+  <main class="main-content">
+    <div id="toast" class="toast hidden" role="status"></div>
+    <div class="page-heading"><div><p class="eyebrow">INVENTARIO ACTUAL</p><h1>Existencias</h1>
+      <p class="muted">Saldos disponibles por almacén, producto y tarima.</p></div>
+      <a class="button primary" href="/api/existencias.php?exportacion=excel">Exportar a Excel</a></div>
+    <div id="existencias-summary" class="existencias-summary"></div>
+    <div class="card table-card"><div class="table-wrap"><table>
+      <thead><tr><th>Almacén</th><th>Tarima</th><th>Producto</th><th>Descripción</th><th>Existencia</th></tr></thead>
+      <tbody id="existencias-rows"></tbody>
+    </table></div></div>
+  </main>
+</body>
+</html>

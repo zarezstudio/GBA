@@ -1,0 +1,20 @@
+@use "tokens" as *;
+
+@mixin focus-ring {
+  outline: none;
+  border-color: #4a8a6e;
+  box-shadow: 0 0 0 3px #4a8a6e1d;
+}
+
+@mixin card {
+  background: $white;
+  border: 1px solid $line;
+  border-radius: 12px;
+  box-shadow: 0 2px 6px #193f3006;
+}
+
+@mixin mobile {
+  @media (max-width: 760px) {
+    @content;
+  }
+}

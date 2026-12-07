@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Órdenes de compra | GBA Alimentos</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <script src="/js/app.js" defer></script>
+</head>
+<body data-page="ordenes">
+  <header id="app-header" class="topbar"></header>
+  <main class="main-content">
+    <div id="toast" class="toast hidden" role="status"></div>
+    <div class="page-heading"><div><p class="eyebrow">PEDIDOS DE CLIENTES</p><h1>Órdenes de compra</h1>
+      <p class="muted">Las salidas de embarque deben ligarse a una PO abierta.</p></div></div>
+    <div id="order-crear"></div>
+    <div class="card table-card"><div class="table-wrap"><table>
+      <thead><tr><th>PO</th><th>Cliente</th><th>Producto</th><th>Pedido</th><th>Surtido</th><th>Estado</th><th id="order-actions-heading"></th></tr></thead>
+      <tbody id="order-rows"></tbody>
+    </table></div></div>
+  </main>
+</body>
+</html>
