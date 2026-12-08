@@ -1,5 +1,14 @@
-CREATE DATABASE IF NOT EXISTS kardex_gba CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- Instalacion integral para una base nueva.
+-- Requiere MySQL 8.0.16 o superior para aplicar las restricciones CHECK.
+-- No elimina tablas ni debe ejecutarse sobre una base con informacion existente.
+-- Modelo relacional: productos, almacenes, usuarios, ordenes, movimientos y saldos
+-- se separan por entidad; las claves foraneas preservan sus relaciones.
+
+CREATE DATABASE IF NOT EXISTS kardex_gba
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
 USE kardex_gba;
+SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS secuencias_folios (
     tipo ENUM('tarima', 'orden_compra') PRIMARY KEY,
@@ -154,3 +163,104 @@ CREATE TABLE IF NOT EXISTS movimientos (
     INDEX idx_movimiento_producto_fecha (producto_clave, fecha_movimiento, id),
     INDEX idx_movimiento_orden (po_folio, tipo_movimiento)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+START TRANSACTION;
+
+INSERT INTO usuarios (id, nombre_usuario, nombre_visible, rol, hash_contrasena) VALUES
+    (1, 'operador', 'Operador de planta', 'operador', '$2y$12$iCdxkt281tmDuC5fGkU/.eyL4D/yj9zQDGHHIR4dW3aoxkLogNxl2'),
+    (2, 'supervisor', 'Supervisor de almacén', 'supervisor', '$2y$12$coxPirDvuPSs0oRelVOuwek3afo2kxZGPg2AcyiLWx1MhaisIipQq'),
+    (3, 'gerencia', 'Gerencia', 'gerencia', '$2y$12$9R5KHi2shnQxnOipqQeFPOctkWNm14ETaqYuugJ14LD.g8C2VBsw.');
+
+INSERT INTO productos (clave, descripcion, corte, medida, azucar, presentacion, unidad) VALUES
+    ('FRESCA', 'Fresa fresca recibida', 'Fresca', 'kg', 'Sin azúcar', 'Granel', 'kg'),
+    ('FC12N', 'Fresa cubo 1/2 natural', 'Cubo 1/2', 'Natural', 'Sin azúcar', 'Cubeta 30 lbs', 'cubetas'),
+    ('FC38A', 'Fresa cubo 3/8 con azúcar 4+1', 'Cubo 3/8', '4+1', 'Con azúcar', 'Cubeta 28 lbs', 'cubetas'),
+    ('FREN', 'Fresa entera natural', 'Entera', 'Natural', 'Sin azúcar', 'Cubeta 30 lbs', 'cubetas'),
+    ('FPUR', 'Puré de fresa natural', 'Puré', 'Natural', 'Sin azúcar', 'Barril 400 lbs', 'barriles'),
+    ('FDES', 'Fresa despatada (semi PT)', 'Despatada', 'Granel', 'Sin azúcar', 'Granel kg', 'kg');
+
+INSERT INTO almacenes (id, nombre, descripcion) VALUES
+    (1, 'Fresa fresca', 'Fruta recibida de productores, sin procesar'),
+    (2, 'Semi PT', 'Producto semiterminado que puede volver a proceso'),
+    (3, 'Congelado interno', 'Producto terminado congelado en planta (SQF)'),
+    (4, 'Congelado externo', 'Producto terminado en bodegas externas');
+
+INSERT INTO ordenes_compra (clave, cliente, producto_clave, cantidad, unidad, estado) VALUES
+    ('PO-310', 'Cliente de ejemplo', 'FC12N', 30.000, 'cubetas', 'Abierta'),
+    ('PO-305', 'Cliente de ejemplo', 'FREN', 20.000, 'cubetas', 'Surtida'),
+    ('PO-999', 'Pedido cancelado de ejemplo', 'FPUR', 5.000, 'barriles', 'Cancelada');
+
+INSERT INTO movimientos (
+    id, clave_idempotencia, tarima, producto_clave, tipo_movimiento, cantidad, unidad,
+    almacen_origen_id, almacen_destino_id, referencia, po_folio, motivo,
+    fecha_movimiento, fecha_proceso, saldo_origen_antes, saldo_origen_despues,
+    saldo_destino_antes, saldo_destino_despues, usuario_id
+) VALUES
+    (1, 'demo-1', 'T-001', 'FRESCA', 'recepcion', 1200.000, 'kg',
+     NULL, 1, 'NR-1450', NULL, '', '2026-12-01 07:30:00', NULL,
+     NULL, NULL, 0.000, 1200.000, 1),
+    (2, 'demo-2', 'T-001', 'FRESCA', 'salida_produccion', 1200.000, 'kg',
+     1, NULL, '', NULL, '', '2026-12-01 08:15:00', '2026-12-01 08:15:00',
+     1200.000, 0.000, NULL, NULL, 1),
+    (3, 'demo-3', 'T-090', 'FREN', 'maquila_iqf', 40.000, 'cubetas',
+     NULL, 3, 'MAQ-22', NULL, '', '2026-12-01 08:15:00', NULL,
+     NULL, NULL, 0.000, 40.000, 1),
+    (4, 'demo-4', 'T-101', 'FDES', 'entrada_produccion', 350.000, 'kg',
+     NULL, 2, '', NULL, '', '2026-12-01 11:40:00', '2026-12-01 11:40:00',
+     NULL, NULL, 0.000, 350.000, 1),
+    (5, 'demo-5', 'T-102', 'FC12N', 'entrada_produccion', 24.000, 'cubetas',
+     NULL, 3, '', NULL, '', '2026-12-01 11:40:00', '2026-12-01 11:40:00',
+     NULL, NULL, 0.000, 24.000, 1),
+    (6, 'demo-6', 'T-102', 'FC12N', 'detector_metales', 10.000, 'cubetas',
+     3, 3, '', NULL, '', '2026-12-01 13:00:00', NULL,
+     24.000, 24.000, 24.000, 24.000, 1),
+    (7, 'demo-7', 'T-101', 'FDES', 'salida_produccion', 350.000, 'kg',
+     2, NULL, '', NULL, '', '2026-12-02 09:00:00', '2026-12-02 09:00:00',
+     350.000, 0.000, NULL, NULL, 1),
+    (8, 'demo-8', 'T-102', 'FC12N', 'traspaso', 24.000, 'cubetas',
+     3, 4, '', NULL, '', '2026-12-02 10:30:00', NULL,
+     24.000, 0.000, 0.000, 24.000, 1),
+    (9, 'demo-9', 'T-090', 'FREN', 'embarque', 20.000, 'cubetas',
+     3, NULL, '', 'PO-305', '', '2026-12-03 08:05:00', NULL,
+     40.000, 20.000, NULL, NULL, 1);
+
+INSERT INTO existencias (tarima, producto_clave, almacen_id, cantidad) VALUES
+    ('T-001', 'FRESCA', 1, 0.000),
+    ('T-090', 'FREN', 3, 20.000),
+    ('T-101', 'FDES', 2, 0.000),
+    ('T-102', 'FC12N', 3, 0.000),
+    ('T-102', 'FC12N', 4, 24.000);
+
+INSERT INTO secuencias_folios (tipo, ultimo_numero) VALUES
+    ('tarima', 102),
+    ('orden_compra', 999);
+
+COMMIT;
+
+-- La salida de 30 cubetas de T-102 hacia PO-310 no se inserta:
+-- la tarima solo tiene 24 cubetas y el sistema debe rechazarla.
+
+DELIMITER $$
+
+CREATE TRIGGER movimientos_sin_actualizar
+    BEFORE UPDATE ON movimientos
+    FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los movimientos son inmutables';
+END$$
+
+CREATE TRIGGER movimientos_sin_borrar
+    BEFORE DELETE ON movimientos
+    FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Los movimientos no se pueden borrar';
+END$$
+
+CREATE TRIGGER ordenes_compra_sin_borrar
+    BEFORE DELETE ON ordenes_compra
+    FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Las órdenes de compra no se pueden borrar';
+END$$
+
+DELIMITER ;
