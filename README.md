@@ -76,12 +76,27 @@ de desplegar.
 El inicio de sesión limita a cinco fallos por cuenta y veinte por dirección IP
 dentro de una ventana de 15 minutos. Para una base existente, aplica la migración
 `database/migrations/001_authentication_rate_limit.sql`.
+Para hacer cumplir también a nivel de base que cada folio de tarima tenga una
+sola ubicación y un solo producto, aplica
+`database/migrations/002_unique_pallet_location.sql`. La migración limpia filas
+de saldo cero (el Kardex conserva todo el historial); si hay tarimas con saldo
+positivo en más de un registro, el índice único falla intencionalmente y primero
+se debe corregir esa inconsistencia con ajustes de supervisor.
+Para vincular cantidades de entrada y salida de producción, aplica también
+`database/migrations/003_production_quantity_trace.sql`.
+La migración no empareja retroactivamente movimientos históricos: solo las
+salidas a producción nuevas quedan disponibles para asociar con una entrada.
 
 ## Datos de ejemplo y reglas implementadas
 
 `api/scripts/seed.php` carga los seis productos del ejemplo (los cinco productos
 terminados/semi PT y `FRESCA` para representar la materia prima recibida), los
 cuatro almacenes, tres usuarios, tres POs y los movimientos válidos en orden.
+El ejemplo devuelve a Semi PT los mismos 1,200 kg que salieron a producción;
+el producto `FC12N` de `T-102` se recibe por Maquila IQF, no como producción.
+En producción, la cantidad y unidad del resultado deben coincidir exactamente
+con la salida vinculada; cualquier merma o conversión requiere declararla y
+explicarla antes de guardar.
 La salida de 30 cubetas de `T-102` hacia `PO-310` se omite deliberadamente:
 había 24, por lo que la captura debe ser rechazada y no deja un movimiento ni
 saldo negativo. El botón de captura permite probar ese rechazo en vivo.
@@ -107,19 +122,34 @@ un registro previo del detector en Congelado interno. Los embarques solo salen
 de Congelado externo; el servidor deriva el saldo validado del historial de
 movimientos inmutables.
 Al elegir una PO para un embarque, producto, unidad y saldo pendiente se completan
-automáticamente; solo se captura la tarima y el almacén de origen. Se embarca el
-saldo pendiente completo y el servidor lo valida bajo bloqueo de la PO. La fecha
-y hora se generan en el servidor al guardar, no se capturan manualmente.
+automáticamente; la tarima se elige de las que tienen existencia en Congelado
+externo y coinciden con el producto. En salidas a producción, traspasos, detector
+de metales y ajustes de salida, la tarima se elige desde el almacén de origen:
+producto y saldo disponible se cargan del inventario y no se capturan por separado.
+La salida a producción toma y bloquea la cantidad total disponible de la tarima;
+no se permite dejar un remanente en el almacén.
+Una tarima solo puede tener una ubicación y un producto con saldo activo; el
+servidor rechaza movimientos si detecta existencias positivas duplicadas o si la
+ubicación/producto no coincide con el inventario actual. Se embarca el saldo
+pendiente completo y el servidor lo valida bajo bloqueo de la PO. La fecha y hora
+se generan en el servidor al guardar, no se capturan manualmente.
 Las tarimas nuevas y las órdenes reciben automáticamente folios consecutivos
 `T-###` y `PO-###`; una secuencia transaccional evita colisiones y reutilizar folios.
 Las horas se guardan en la zona de Jacona (`America/Mexico_City`, UTC-6).
 
-La página **Automatizar** guía cuatro secuencias frecuentes: recepción a
-producción, maquila IQF a producción, Semi PT a producto terminado y revisión
-de metales con traspaso a congelado externo. Cada paso se confirma y registra
-individualmente antes de habilitar el siguiente; los folios y datos aplicables
-se continúan automáticamente. Un paso ya guardado no se revierte al salir del
-proceso. Los movimientos aislados y ajustes se registran desde Captura.
+La página **Automatizar** guía cuatro secuencias frecuentes: Fresa fresca a
+producción, Maquila IQF a producción, Camino A para terminar Semi PT y revisión
+de metales con traspaso a congelado externo. En el paso de salida de producción
+se elige un resultado: **Camino A** registra `FDES` en Semi PT; ese producto no
+está listo para venta y se termina después con el flujo «Camino A · Terminar
+Semi PT». **Camino B** registra el producto terminado elegido en Congelado
+interno. La recepción de campo solo acepta `FRESCA` en Fresa fresca; un producto
+ya congelado de maquila se recibe con Maquila IQF en Congelado interno, sin hora
+de proceso hasta que salga a producción. Cada paso se confirma y registra
+individualmente antes de habilitar el siguiente; un paso ya guardado no se
+revierte al salir del proceso. Captura aplica las mismas restricciones para que
+no se pueda registrar FRESCA como producto terminado ni usar recepción para
+producto congelado.
 
 ## Carga de datos
 
@@ -152,6 +182,9 @@ reintento seguro. `tipo_movimiento` debe ser uno de estos valores exactos:
 `traspaso`, `embarque`, `detector_metales`, `ajuste_entrada` o `ajuste_salida`.
 Los nombres de almacén deben coincidir con el catálogo; los ajustes requieren
 `motivo`, y los embarques necesitan una PO abierta en `po_folio`.
+Las entradas de producción requieren un `proceso_produccion_id` pendiente. Si la
+unidad y cantidad no coinciden con la salida vinculada, se debe indicar
+`produccion_con_diferencia=1` y explicar la merma o equivalencia en `motivo`.
 
 ## Base de datos
 

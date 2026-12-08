@@ -40,6 +40,29 @@ const etiquetasTipos = {
   ajuste_salida: "Ajuste de salida",
 };
 
+function etapaProducto(clave) {
+  if (clave === "FRESCA") return "materia_prima";
+  if (clave === "FDES") return "semi_pt";
+  return "terminado";
+}
+
+function etapasPermitidasMovimiento(tipo, almacen) {
+  if (tipo === "recepcion") return ["materia_prima"];
+  if (["maquila_iqf", "detector_metales", "embarque"].includes(tipo)) return ["terminado"];
+  if (tipo === "entrada_produccion") {
+    if (almacen === "Semi PT") return ["semi_pt"];
+    if (almacen === "Congelado interno") return ["terminado"];
+    return [];
+  }
+  if (["salida_produccion", "traspaso"].includes(tipo)) {
+    if (almacen === "Fresa fresca") return ["materia_prima"];
+    if (almacen === "Semi PT") return ["semi_pt"];
+    if (["Congelado interno", "Congelado externo"].includes(almacen)) return ["terminado"];
+    return [];
+  }
+  return null;
+}
+
 const REGISTROS_POR_PAGINA = 5;
 const COLUMNAS_IMPORTACION = {
   productos: {
@@ -49,30 +72,30 @@ const COLUMNAS_IMPORTACION = {
   almacenes: { encabezados: "nombre, descripcion", obligatorias: "nombre" },
   ordenes_compra: { encabezados: "cliente, producto_clave, cantidad", obligatorias: "cliente, producto_clave, cantidad" },
   movimientos: {
-    encabezados: "tipo_movimiento, tarima, producto_clave, cantidad, unidad, almacen_origen, almacen_destino, referencia, po_folio, motivo",
+    encabezados: "tipo_movimiento, tarima, producto_clave, cantidad, unidad, almacen_origen, almacen_destino, referencia, po_folio, motivo, proceso_produccion_id, produccion_con_diferencia",
     obligatorias: "tipo_movimiento, producto_clave, cantidad",
   },
 };
 
 const definicionesMovimientos = {
   recepcion: {
-    descripcion: "Recibir fruta del productor con nota de recepción.",
+    descripcion: "Solo materia prima FRESCA entra aquí y se guarda en Fresa fresca. El producto congelado de maquila usa Entrada maquila IQF.",
     destino: "Fresa fresca",
     folioTarimaAutomatico: true,
     referencia: "Nota de recepción",
   },
   maquila_iqf: {
-    descripcion: "Registrar producto congelado recibido de maquila IQF.",
+    descripcion: "Recibir producto terminado ya congelado de maquila en Congelado interno; no registra fin de producción.",
     destino: "Congelado interno",
     folioTarimaAutomatico: true,
     referencia: "Referencia de maquila",
   },
   salida_produccion: {
-    descripcion: "Enviar una tarima a proceso; esta hora registra el inicio.",
+    descripcion: "Envía a producción todo el saldo disponible de la tarima; no puede quedar producto pendiente en el almacén.",
     origen: true,
   },
   entrada_produccion: {
-    descripcion: "Registrar el producto al terminar proceso; se asigna tarima nueva.",
+    descripcion: "Registra el resultado del proceso: FDES a Semi PT para continuar después, o producto terminado a Congelado interno. FRESCA no puede ser resultado.",
     destino: "",
     folioTarimaAutomatico: true,
   },
@@ -103,80 +126,91 @@ const definicionesMovimientos = {
   },
 };
 
+const pasoResultadoProduccion = {
+  titulo: "Paso 3 · Elegir el resultado de producción",
+  descripcion: "Elige según cómo quedó el lote: Camino A si todavía requiere otro proceso; Camino B si ya es un producto terminado. FRESCA no se registra como resultado.",
+  opciones: [
+    {
+      id: "A",
+      titulo: "Camino A · Semi PT (continuar después)",
+      descripcion: "Guarda FDES en Semi PT. No está terminado ni disponible para venta; cuando continúe el proceso, inicia «Camino A · Terminar Semi PT».",
+      tipo: "entrada_produccion",
+      valoresIniciales: { producto_clave: "FDES", almacen_destino: "Semi PT" },
+    },
+    {
+      id: "B",
+      titulo: "Camino B · Producto terminado",
+      descripcion: "Selecciona el producto final y guárdalo en Congelado interno. Después de terminar, aún debe pasar detector y traspaso antes del embarque.",
+      tipo: "entrada_produccion",
+      valoresIniciales: { almacen_destino: "Congelado interno" },
+    },
+  ],
+};
+
 const definicionesFlujos = {
   recepcion_produccion: {
-    titulo: "Recepción a producción",
-    descripcion: "Registra la fruta recibida, envíala a proceso y captura el producto terminado.",
+    titulo: "Fresa fresca a producción",
+    descripcion: "Para fruta recién recibida del campo: recibe FRESCA, inicia producción y al terminar elige el resultado A o B.",
     pasos: [
       {
         tipo: "recepcion",
-        titulo: "Recibir fruta",
-        descripcion: "Registra la nota de recepción y asigna una tarima automáticamente.",
+        titulo: "Recibir materia prima fresca",
+        descripcion: "Registra FRESCA en Fresa fresca con nota de recepción; la tarima se asigna automáticamente.",
         valoresIniciales: { almacen_destino: "Fresa fresca" },
       },
       {
         tipo: "salida_produccion",
         titulo: "Enviar a producción",
-        descripcion: "Continúa con la tarima y el producto registrados en el paso anterior.",
+        descripcion: "Envía a producción todo el saldo recibido de la misma tarima FRESCA. La hora guardada marca el inicio.",
         usarTarimaAnterior: true,
         usarProductoAnterior: true,
         valoresIniciales: { almacen_origen: "Fresa fresca" },
       },
-      {
-        tipo: "entrada_produccion",
-        titulo: "Registrar producto terminado",
-        descripcion: "Indica el producto resultante y el almacén; el sistema asigna una tarima.",
-        valoresIniciales: { almacen_destino: "Congelado interno" },
-      },
+      pasoResultadoProduccion,
     ],
   },
   maquila_produccion: {
     titulo: "Maquila IQF a producción",
-    descripcion: "Registra el IQF recibido, envíalo a proceso y captura el producto resultante.",
+    descripcion: "Para producto congelado recibido de maquila: registra Maquila IQF en Congelado interno, inicia producción y elige A o B al terminar.",
     pasos: [
       {
         tipo: "maquila_iqf",
         titulo: "Recibir producto de maquila IQF",
-        descripcion: "Registra la referencia de maquila; esta entrada no establece hora de proceso.",
+        descripcion: "Recibe un producto terminado en Congelado interno. Esta entrada no establece hora de proceso.",
         valoresIniciales: { almacen_destino: "Congelado interno" },
       },
       {
         tipo: "salida_produccion",
         titulo: "Enviar maquila a producción",
-        descripcion: "Continúa con la tarima recibida y registra el inicio del proceso.",
+        descripcion: "Envía a producción todo el saldo de la misma tarima y producto. La hora guardada marca el inicio.",
         usarTarimaAnterior: true,
         usarProductoAnterior: true,
         valoresIniciales: { almacen_origen: "Congelado interno" },
       },
-      {
-        tipo: "entrada_produccion",
-        titulo: "Registrar producto resultante",
-        descripcion: "Indica el producto terminado y almacén de destino; se asigna tarima nueva.",
-        valoresIniciales: { almacen_destino: "Congelado interno" },
-      },
+      pasoResultadoProduccion,
     ],
   },
   semi_pt_producto: {
-    titulo: "Semi PT a producto terminado",
-    descripcion: "Envía una tarima semiterminada a proceso y registra el producto resultante.",
+    titulo: "Camino A · Terminar Semi PT",
+    descripcion: "Continúa un lote que quedó en Semi PT por el Camino A y registra el producto terminado.",
     pasos: [
       {
         tipo: "salida_produccion",
         titulo: "Enviar Semi PT a producción",
-        descripcion: "Selecciona la tarima existente en Semi PT.",
+        descripcion: "Envía a producción todo el saldo disponible de la tarima FDES. La hora guardada marca el inicio del nuevo proceso.",
         valoresIniciales: { almacen_origen: "Semi PT" },
       },
       {
         tipo: "entrada_produccion",
         titulo: "Registrar producto resultante",
-        descripcion: "Selecciona producto y almacén de destino; se asignará una tarima nueva.",
+        descripcion: "Elige un producto terminado para Congelado interno; la hora guardada marca el fin del proceso.",
         valoresIniciales: { almacen_destino: "Congelado interno" },
       },
     ],
   },
   calidad_almacen_externo: {
     titulo: "Calidad y almacén externo",
-    descripcion: "Registra la inspección de metales sin descontar y luego traspasa la tarima.",
+    descripcion: "Revisa producto terminado en Congelado interno y traspasa solo la cantidad que pasó el detector.",
     pasos: [
       {
         tipo: "detector_metales",
@@ -340,10 +374,30 @@ function filaVacia(cantidadColumnas, mensaje) {
   return `<tr><td class="empty-cell" colspan="${cantidadColumnas}">${escaparHtml(mensaje)}</td></tr>`;
 }
 
-function opcionesProductos(claveSeleccionada = "") {
-  return estadoAplicacion.catalogos.productos.map((elemento) =>
+function opcionesProductos(claveSeleccionada = "", etapasPermitidas = null) {
+  const productos = etapasPermitidas === null
+    ? estadoAplicacion.catalogos.productos
+    : estadoAplicacion.catalogos.productos.filter((elemento) =>
+      etapasPermitidas.includes(etapaProducto(elemento.clave)),
+    );
+  return productos.map((elemento) =>
     `<option value="${escaparHtml(elemento.clave)}" ${elemento.clave === claveSeleccionada ? "selected" : ""}>${escaparHtml(elemento.clave)} · ${escaparHtml(elemento.descripcion)} (${escaparHtml(elemento.unidad)})</option>`,
   ).join("");
+}
+
+function almacenesPermitidosMovimiento(tipo, campo) {
+  const origenes = {
+    salida_produccion: ["Fresa fresca", "Semi PT", "Congelado interno"],
+    detector_metales: ["Congelado interno"],
+    embarque: ["Congelado externo"],
+  };
+  const destinos = {
+    recepcion: ["Fresa fresca"],
+    maquila_iqf: ["Congelado interno"],
+    entrada_produccion: ["Semi PT", "Congelado interno"],
+  };
+  if (campo === "almacen_origen") return origenes[tipo] || null;
+  return destinos[tipo] || null;
 }
 
 function opcionesAlmacenes(nombreSeleccionado = "", mostrarPlaceholder = true, permitidos = null) {
@@ -428,35 +482,77 @@ function campoAlmacen(nombre, etiqueta, predeterminado = "", permitidos = null) 
   return `<label>${etiqueta}<select name="${nombre}" required>${opcionesAlmacenes(predeterminado, !predeterminado, permitidos)}</select></label>`;
 }
 
-function camposDelMovimiento(tipo) {
+function campoTarimaDisponible(valorInicial = "") {
+  return `<label>Tarima en almacén<select name="tarima" required data-tarima-inicial="${escaparHtml(valorInicial)}">
+      <option value="">Selecciona almacén para cargar tarimas</option>
+    </select></label>
+    <p id="tarima-existencia" class="movement-stock-hint span-2" role="status">El producto y la existencia se cargarán desde el inventario.</p>`;
+}
+
+function campoProcesoProduccion() {
+  return `<label class="span-2">Salida a producción que origina este resultado
+      <select name="proceso_produccion_id" required>
+        <option value="">Cargando salidas pendientes…</option>
+      </select>
+    </label>
+    <p id="produccion-cantidad-ayuda" class="movement-stock-hint span-2" role="status">El resultado debe corresponder a una salida a producción pendiente.</p>`;
+}
+
+function camposDiferenciaProduccion() {
+  return `<div class="span-2 production-variance">
+      <input type="hidden" name="produccion_con_diferencia" value="0">
+      <button class="button secondary" id="produccion-diferencia-toggle" type="button" disabled>Registrar merma o equivalencia</button>
+      <label class="span-2 hidden" id="produccion-motivo-wrap">Explicación requerida<textarea name="motivo" rows="2" maxlength="500" placeholder="Indica la merma o la conversión aplicada"></textarea></label>
+    </div>`;
+}
+
+function camposDelMovimiento(tipo, valoresIniciales = {}) {
   const definicion = definicionesMovimientos[tipo];
   const esEmbarque = tipo === "embarque";
+  const usaTarimaExistente = Boolean(definicion.origen);
+  const destinoInicial = valoresIniciales.almacen_destino || definicion.destino || "";
+  const origenInicial = valoresIniciales.almacen_origen
+    || (tipo === "detector_metales" ? "Congelado interno" : "");
+  const almacenParaProducto = tipo === "entrada_produccion"
+    ? destinoInicial
+    : ["salida_produccion", "traspaso", "detector_metales"].includes(tipo)
+      ? origenInicial
+      : destinoInicial || origenInicial;
+  const etapasProducto = etapasPermitidasMovimiento(tipo, almacenParaProducto);
+  const permitidosOrigen = document.body.dataset.page === "automatizar" && valoresIniciales.almacen_origen
+    ? [valoresIniciales.almacen_origen]
+    : almacenesPermitidosMovimiento(tipo, "almacen_origen");
+  const permitidosDestino = document.body.dataset.page === "automatizar" && valoresIniciales.almacen_destino
+    ? [valoresIniciales.almacen_destino]
+    : almacenesPermitidosMovimiento(tipo, "almacen_destino");
   const folioTarima = definicion.folioTarimaAutomatico
     ? '<input type="hidden" name="tarima" value="">'
-    : '<label>Tarima<input name="tarima" placeholder="Ej. T-001" autocomplete="off" maxlength="40" required></label>';
-  const producto = esEmbarque
-    ? '<label>Producto de la PO<input id="embarque-producto" type="text" readonly></label><input type="hidden" name="producto_clave">'
+    : usaTarimaExistente
+      ? ""
+      : '<label>Tarima<input name="tarima" placeholder="Ej. T-001" autocomplete="off" maxlength="40" required></label>';
+  const producto = usaTarimaExistente
+    ? `<input type="hidden" name="producto_clave"><label>Producto en tarima<input id="movimiento-producto-resumen" type="text" readonly></label>`
     : `<label>Producto<select name="producto_clave" required>
-        <option value="">Selecciona producto</option>${opcionesProductos()}</select></label>`;
-  const cantidad = esEmbarque
-    ? '<label>Cantidad pendiente<input name="cantidad" type="number" min="0.001" step="0.001" readonly required></label>'
+        <option value="">Selecciona producto</option>${opcionesProductos(valoresIniciales.producto_clave || "", etapasProducto)}</select></label>`;
+  const cantidad = esEmbarque || tipo === "salida_produccion"
+    ? `<label>${tipo === "salida_produccion" ? "Cantidad total a producción" : "Cantidad pendiente"}<input name="cantidad" type="number" min="0.001" step="0.001" readonly required></label>`
     : '<label>Cantidad<input name="cantidad" type="number" min="0.001" step="any" inputmode="decimal" required></label>';
   const unidad = '<label>Unidad<input name="unidad" readonly aria-label="Unidad del producto"></label>';
-  const almacenesOrigenPermitidos = esEmbarque
-    ? ["Congelado externo"]
-    : tipo === "detector_metales"
-      ? ["Congelado interno"]
-      : null;
   const origen = definicion.origen
     ? campoAlmacen(
       "almacen_origen",
       esEmbarque ? "Almacén origen · Congelado externo" : tipo === "detector_metales" ? "Almacén · Congelado interno" : "Almacén origen",
-      esEmbarque ? "Congelado externo" : tipo === "detector_metales" ? "Congelado interno" : "",
-      almacenesOrigenPermitidos,
+      esEmbarque ? "Congelado externo" : origenInicial,
+      permitidosOrigen,
     )
     : "";
   const destino = definicion.destino !== undefined
-    ? campoAlmacen("almacen_destino", "Almacén destino", definicion.destino)
+    ? campoAlmacen(
+      "almacen_destino",
+      "Almacén destino",
+      destinoInicial,
+      permitidosDestino,
+    )
     : "";
   const detectorDestino = definicion.mismoAlmacen
     ? '<input type="hidden" name="almacen_destino" value="">'
@@ -484,7 +580,216 @@ function camposDelMovimiento(tipo) {
   const motivo = definicion.motivo
     ? '<label class="span-2">Motivo del ajuste<textarea name="motivo" rows="3" placeholder="Describe qué se corrige y por qué" required></textarea></label>'
     : "";
-  return `${folioTarima}${po}${clienteEmbarque}${producto}${cantidad}${unidad}${origen}${destino}${detectorDestino}${referencia}${motivo}`;
+  const procesoProduccion = tipo === "entrada_produccion" ? campoProcesoProduccion() : "";
+  const diferenciaProduccion = tipo === "entrada_produccion" ? camposDiferenciaProduccion() : "";
+  const camposUbicacionProducto = usaTarimaExistente
+    ? `${origen}${campoTarimaDisponible(valoresIniciales.tarima || "")}${producto}${cantidad}${unidad}${destino}`
+    : tipo === "entrada_produccion"
+    ? `${destino}${procesoProduccion}${producto}${cantidad}${unidad}${diferenciaProduccion}`
+      : `${producto}${cantidad}${unidad}${origen}${destino}`;
+  return `${folioTarima}${po}${clienteEmbarque}${camposUbicacionProducto}${detectorDestino}${referencia}${motivo}`;
+}
+
+async function cargarTarimasDisponibles(formulario, tipo, tarimaDeseada = "") {
+  const selector = formulario.elements.tarima;
+  const almacen = formulario.elements.almacen_origen?.value;
+  const resumen = $("#tarima-existencia");
+  if (!selector || !almacen) {
+    if (selector) selector.innerHTML = '<option value="">Selecciona almacén para cargar tarimas</option>';
+    if (resumen) resumen.textContent = "Selecciona un almacén para consultar sus tarimas.";
+    return;
+  }
+  const solicitud = String(Number(formulario.dataset.solicitudTarimas || 0) + 1);
+  formulario.dataset.solicitudTarimas = solicitud;
+  selector.disabled = true;
+  selector.innerHTML = '<option value="">Cargando tarimas…</option>';
+  if (resumen) resumen.textContent = "Consultando existencias actuales…";
+  try {
+    const tipoQuery = tipo === "ajuste_salida" ? "&tipo=ajuste_salida" : "";
+    const tarimas = await solicitudApi(`/api/tarimas.php?almacen=${encodeURIComponent(almacen)}${tipoQuery}`);
+    if (formulario.dataset.solicitudTarimas !== solicitud || formulario.elements.almacen_origen.value !== almacen) return;
+    const productoPO = tipo === "embarque" ? formulario.elements.producto_clave.value : "";
+    const disponibles = productoPO
+      ? tarimas.filter((tarima) => tarima.producto_clave === productoPO)
+      : tarimas;
+    selector.innerHTML = `<option value="">${disponibles.length ? "Selecciona tarima" : "No hay tarimas disponibles"}</option>${disponibles.map((tarima) =>
+      `<option value="${escaparHtml(tarima.tarima)}" data-producto="${escaparHtml(tarima.producto_clave)}"
+        data-descripcion="${escaparHtml(tarima.producto)}" data-cantidad="${escaparHtml(tarima.cantidad)}"
+        data-unidad="${escaparHtml(tarima.unidad)}" data-ubicaciones-activas="${escaparHtml(tarima.ubicaciones_activas)}">
+        ${Number(tarima.ubicaciones_activas) > 1 ? "⚠ Duplicada · " : ""}${escaparHtml(tarima.tarima)} · ${escaparHtml(tarima.producto_clave)} · ${formatearCantidad(tarima.cantidad)} ${escaparHtml(tarima.unidad)}
+      </option>`,
+    ).join("")}`;
+    selector.disabled = false;
+    const deseada = tarimaDeseada || selector.dataset.tarimaInicial;
+    if (deseada && disponibles.some((tarima) => tarima.tarima === deseada)) selector.value = deseada;
+    selector.dispatchEvent(new Event("change"));
+    delete selector.dataset.tarimaInicial;
+    if (!disponibles.length && resumen) {
+      resumen.textContent = productoPO
+        ? `No hay tarimas con ${productoPO} en ${almacen}.`
+        : `No hay tarimas con existencia en ${almacen}.`;
+    }
+  } catch (error) {
+    if (formulario.dataset.solicitudTarimas !== solicitud) return;
+    selector.disabled = false;
+    selector.innerHTML = '<option value="">No se pudieron cargar las tarimas</option>';
+    if (resumen) resumen.textContent = error.message;
+  }
+}
+
+function actualizarTarimaSeleccionada(formulario, tipo) {
+  const selector = formulario.elements.tarima;
+  const opcion = selector?.selectedOptions[0];
+  const seleccionada = opcion?.dataset.producto;
+  const producto = formulario.elements.producto_clave;
+  const unidad = formulario.elements.unidad;
+  const cantidad = formulario.elements.cantidad;
+  const resumenProducto = $("#movimiento-producto-resumen");
+  const resumenStock = $("#tarima-existencia");
+  if (!seleccionada) {
+    if (tipo !== "embarque" && producto) producto.value = "";
+    if (tipo !== "embarque" && unidad) unidad.value = "";
+    if (resumenProducto) resumenProducto.value = "";
+    if (cantidad && tipo !== "embarque") {
+      cantidad.value = "";
+      cantidad.removeAttribute("max");
+      cantidad.readOnly = tipo === "salida_produccion";
+    }
+    if (resumenStock) resumenStock.textContent = "Selecciona una tarima para ver su producto y existencia.";
+    return;
+  }
+  producto.value = seleccionada;
+  unidad.value = opcion.dataset.unidad;
+  if (resumenProducto) resumenProducto.value = `${seleccionada} · ${opcion.dataset.descripcion}`;
+  const existencia = Number(opcion.dataset.cantidad);
+  if (tipo === "salida_produccion") {
+    cantidad.value = String(existencia);
+    cantidad.readOnly = true;
+    cantidad.max = String(existencia);
+  } else if (tipo !== "embarque") {
+    cantidad.value = "";
+    cantidad.readOnly = false;
+    cantidad.max = String(existencia);
+  } else {
+    cantidad.max = String(existencia);
+  }
+  if (resumenStock) {
+    const pendiente = tipo === "embarque" ? Number(cantidad.value) : 0;
+    const duplicada = Number(opcion.dataset.ubicacionesActivas) > 1;
+    resumenStock.textContent = duplicada
+      ? `Tarima duplicada en inventario. Ajusta este saldo en ${formulario.elements.almacen_origen.value}; los demás movimientos quedan bloqueados hasta corregirla.`
+      : tipo === "embarque" && pendiente > existencia
+      ? `Existencia insuficiente en ${formulario.elements.almacen_origen.value}: hay ${formatearCantidad(existencia)} ${opcion.dataset.unidad}, pero la PO requiere ${formatearCantidad(pendiente)}.`
+      : `Existencia disponible en ${formulario.elements.almacen_origen.value}: ${formatearCantidad(existencia)} ${opcion.dataset.unidad}.`;
+  }
+}
+
+function actualizarProductosPorAlmacen(formulario, tipo) {
+  const campoProducto = formulario.elements.producto_clave;
+  const nombreAlmacen = tipo === "entrada_produccion"
+    ? formulario.elements.almacen_destino.value
+    : formulario.elements.almacen_origen.value;
+  const etapas = etapasPermitidasMovimiento(tipo, nombreAlmacen);
+  const claveActual = campoProducto.value;
+  campoProducto.innerHTML = `<option value="">Selecciona producto</option>${opcionesProductos("", etapas)}`;
+  if (claveActual && (etapas === null || etapas.includes(etapaProducto(claveActual)))) {
+    campoProducto.value = claveActual;
+  }
+  const productoSeleccionado = estadoAplicacion.catalogos.productos.find(
+    (elemento) => elemento.clave === campoProducto.value,
+  );
+  formulario.elements.unidad.value = productoSeleccionado?.unidad || "";
+  if (tipo === "entrada_produccion") actualizarValidacionProduccion(formulario);
+}
+
+async function cargarProcesosProduccion(formulario, procesoDeseado = "") {
+  const selector = formulario.elements.proceso_produccion_id;
+  const ayuda = $("#produccion-cantidad-ayuda");
+  selector.disabled = true;
+  try {
+    const procesos = await solicitudApi("/api/producciones.php");
+    selector.innerHTML = `<option value="">${procesos.length ? "Selecciona la salida a producción" : "No hay salidas pendientes"}</option>${procesos.map((proceso) =>
+      `<option value="${escaparHtml(proceso.proceso_id)}"
+        data-cantidad="${escaparHtml(proceso.cantidad_entrada)}"
+        data-unidad="${escaparHtml(proceso.unidad_entrada)}"
+        data-tarima="${escaparHtml(proceso.tarima)}"
+        data-producto="${escaparHtml(proceso.producto_clave)}">
+        Proceso ${escaparHtml(proceso.proceso_id)} · ${escaparHtml(proceso.tarima)} · ${escaparHtml(proceso.producto_clave)} · ${formatearCantidad(proceso.cantidad_entrada)} ${escaparHtml(proceso.unidad_entrada)}
+      </option>`,
+    ).join("")}`;
+    selector.disabled = false;
+    if (procesoDeseado && procesos.some((proceso) => String(proceso.proceso_id) === String(procesoDeseado))) {
+      selector.value = String(procesoDeseado);
+    }
+    selector.dispatchEvent(new Event("change"));
+    if (ayuda && !procesos.length) {
+      ayuda.textContent = "No hay una salida a producción pendiente. Registra primero la salida o completa su resultado.";
+    }
+  } catch (error) {
+    selector.innerHTML = '<option value="">No se pudieron cargar los procesos</option>';
+    selector.disabled = false;
+    if (ayuda) ayuda.textContent = error.message;
+  }
+}
+
+function actualizarValidacionProduccion(formulario) {
+  const proceso = formulario.elements.proceso_produccion_id?.selectedOptions[0];
+  const cantidad = formulario.elements.cantidad;
+  const unidad = formulario.elements.unidad.value;
+  const flagDiferencia = formulario.elements.produccion_con_diferencia;
+  const botonDiferencia = $("#produccion-diferencia-toggle");
+  const campoMotivo = formulario.elements.motivo;
+  const motivoWrap = $("#produccion-motivo-wrap");
+  const ayuda = $("#produccion-cantidad-ayuda");
+  if (!proceso?.dataset.cantidad) {
+    cantidad.value = "";
+    cantidad.readOnly = true;
+    botonDiferencia.disabled = true;
+    flagDiferencia.value = "0";
+    campoMotivo.required = false;
+    campoMotivo.value = "";
+    motivoWrap.classList.add("hidden");
+    botonDiferencia.textContent = "Registrar merma o equivalencia";
+    ayuda.textContent = "Selecciona una salida a producción pendiente.";
+    return;
+  }
+
+  const unidadEntrada = proceso.dataset.unidad;
+  const cantidadEntrada = Number(proceso.dataset.cantidad);
+  const mismasUnidades = unidadEntrada === unidad;
+  const diferenciaActiva = flagDiferencia.value === "1";
+  botonDiferencia.disabled = !unidad;
+  campoMotivo.required = diferenciaActiva;
+  motivoWrap.classList.toggle("hidden", !diferenciaActiva);
+  botonDiferencia.textContent = diferenciaActiva
+    ? "Cancelar diferencia"
+    : "Registrar merma o equivalencia";
+  if (diferenciaActiva) {
+    cantidad.readOnly = false;
+    ayuda.textContent = mismasUnidades
+      ? `Entrada: ${formatearCantidad(cantidadEntrada)} ${unidadEntrada}. Si la salida es diferente, explica la merma.`
+      : `La entrada está en ${unidadEntrada} y el resultado en ${unidad}. Registra la equivalencia y su explicación.`;
+  } else if (mismasUnidades) {
+    cantidad.value = String(cantidadEntrada);
+    cantidad.readOnly = true;
+    ayuda.textContent = `Debe salir exactamente ${formatearCantidad(cantidadEntrada)} ${unidadEntrada}. Activa “Registrar merma o equivalencia” solo si hay una diferencia real.`;
+  } else {
+    cantidad.value = "";
+    cantidad.readOnly = true;
+    ayuda.textContent = `La salida de origen es ${formatearCantidad(cantidadEntrada)} ${unidadEntrada}; el resultado usa ${unidad}. Declara la equivalencia para poder capturar otra unidad.`;
+  }
+}
+
+function alternarDiferenciaProduccion(formulario) {
+  const flag = formulario.elements.produccion_con_diferencia;
+  const proceso = formulario.elements.proceso_produccion_id.selectedOptions[0];
+  const unidadResultado = formulario.elements.unidad.value;
+  const mismaUnidad = proceso?.dataset.unidad === unidadResultado;
+  const activar = flag.value !== "1";
+  flag.value = activar ? "1" : "0";
+  if (activar && !mismaUnidad) formulario.elements.cantidad.value = "";
+  if (!activar) formulario.elements.motivo.value = "";
+  actualizarValidacionProduccion(formulario);
 }
 
 function etiquetaBotonGuardarMovimiento() {
@@ -506,7 +811,7 @@ function abrirModalMovimiento(tipo, valoresIniciales = {}, descripcionFlujo = ""
   formulario.querySelector('button[type="submit"]').textContent = etiquetaBotonGuardarMovimiento();
   $("#modal-movimiento-titulo").textContent = etiquetasTipos[tipo];
   $("#modal-movimiento-descripcion").textContent = descripcionFlujo || definicion.descripcion;
-  $("#campos-movimiento").innerHTML = camposDelMovimiento(tipo);
+  $("#campos-movimiento").innerHTML = camposDelMovimiento(tipo, valoresIniciales);
   $("#folio-tarima-ayuda").textContent = definicion.folioTarimaAutomatico
     ? "El folio de tarima se generará automáticamente al guardar."
     : "";
@@ -519,25 +824,52 @@ function abrirModalMovimiento(tipo, valoresIniciales = {}, descripcionFlujo = ""
     if (campo && valor) campo.value = valor;
   });
   if (tipo === "embarque") {
+    formulario.elements.tarima.onchange = () => actualizarTarimaSeleccionada(formulario, tipo);
     formulario.elements.po_folio.onchange = (evento) => {
       const opcion = evento.currentTarget.selectedOptions[0];
       formulario.elements.producto_clave.value = opcion.dataset.productoClave || "";
       $("#embarque-cliente").value = opcion.dataset.cliente || "";
-      $("#embarque-producto").value = opcion.dataset.productoClave
-        ? `${opcion.dataset.productoClave} · ${opcion.dataset.producto}`
-        : "";
       formulario.elements.cantidad.value = opcion.dataset.cantidad || "";
       formulario.elements.unidad.value = opcion.dataset.unidad || "";
+      const selectorTarima = formulario.elements.tarima;
+      if (selectorTarima) {
+        delete selectorTarima.dataset.tarimaInicial;
+        selectorTarima.value = "";
+        cargarTarimasDisponibles(formulario, tipo);
+      }
     };
     formulario.elements.po_folio.dispatchEvent(new Event("change"));
   } else {
-    formulario.elements.producto_clave.onchange = (evento) => {
-      const producto = estadoAplicacion.catalogos.productos.find(
-        (elemento) => elemento.clave === evento.currentTarget.value,
-      );
-      formulario.elements.unidad.value = producto?.unidad || "";
-    };
-    formulario.elements.producto_clave.dispatchEvent(new Event("change"));
+    if (definicion.origen) {
+      formulario.elements.tarima.onchange = () => actualizarTarimaSeleccionada(formulario, tipo);
+      formulario.elements.almacen_origen.onchange = () => cargarTarimasDisponibles(formulario, tipo);
+    } else {
+      formulario.elements.producto_clave.onchange = (evento) => {
+        const producto = estadoAplicacion.catalogos.productos.find(
+          (elemento) => elemento.clave === evento.currentTarget.value,
+        );
+        formulario.elements.unidad.value = producto?.unidad || "";
+        if (tipo === "entrada_produccion") actualizarValidacionProduccion(formulario);
+      };
+    }
+    const campoUbicacion = tipo === "entrada_produccion"
+      ? formulario.elements.almacen_destino
+      : !definicion.origen && ["salida_produccion", "traspaso"].includes(tipo)
+        ? formulario.elements.almacen_origen
+        : null;
+    if (campoUbicacion) {
+      campoUbicacion.onchange = () => actualizarProductosPorAlmacen(formulario, tipo);
+      campoUbicacion.dispatchEvent(new Event("change"));
+    }
+    if (definicion.origen) {
+      cargarTarimasDisponibles(formulario, tipo, valoresIniciales.tarima || "");
+    } else if (tipo === "entrada_produccion") {
+      formulario.elements.proceso_produccion_id.onchange = () => actualizarValidacionProduccion(formulario);
+      $("#produccion-diferencia-toggle").onclick = () => alternarDiferenciaProduccion(formulario);
+      cargarProcesosProduccion(formulario, valoresIniciales.proceso_produccion_id || "");
+    } else {
+      formulario.elements.producto_clave.dispatchEvent(new Event("change"));
+    }
   }
   $("#modal-movimiento").showModal();
 }
@@ -550,6 +882,8 @@ function iniciarFlujo(id) {
     indice: 0,
     tarimaActual: "",
     productoActual: "",
+    procesoProduccionId: "",
+    caminoActual: "",
     ejecuciones: [],
     completado: false,
   };
@@ -564,6 +898,9 @@ function valoresInicialesPaso(paso) {
   if (paso.usarProductoAnterior && flujoAutomatizacion.productoActual) {
     valores.producto_clave = flujoAutomatizacion.productoActual;
   }
+  if (paso.tipo === "entrada_produccion" && flujoAutomatizacion.procesoProduccionId) {
+    valores.proceso_produccion_id = flujoAutomatizacion.procesoProduccionId;
+  }
   return valores;
 }
 
@@ -574,9 +911,16 @@ function registrarPasoFlujo(datos, resultado) {
     tipo: datos.tipo_movimiento,
     tarima: resultado.tarima,
     producto: datos.producto_clave,
+    camino: flujoAutomatizacion.caminoActual,
   };
   flujoAutomatizacion.tarimaActual = resultado.tarima;
   flujoAutomatizacion.productoActual = datos.producto_clave;
+  if (datos.tipo_movimiento === "salida_produccion") {
+    flujoAutomatizacion.procesoProduccionId = String(resultado.proceso_id || "");
+  } else if (datos.tipo_movimiento === "entrada_produccion") {
+    flujoAutomatizacion.procesoProduccionId = "";
+  }
+  flujoAutomatizacion.caminoActual = "";
   flujoAutomatizacion.indice += 1;
   flujoAutomatizacion.completado = flujoAutomatizacion.indice >= definicion.pasos.length;
 }
@@ -588,6 +932,10 @@ function renderizarAutomatizar() {
       <section class="workflow-intro">
         <p>Selecciona un proceso para registrar sus movimientos en orden.</p>
         <p class="muted">Cada paso se valida y guarda por separado. Los movimientos ya confirmados permanecen en el Kardex aunque decidas salir del flujo.</p>
+        <p><strong>Paso 3, ¿qué camino elegir?</strong></p>
+        <p class="muted"><strong>Camino A:</strong> el lote queda como FDES en Semi PT, todavía no está terminado ni se puede embarcar. Más adelante, inicia «Camino A · Terminar Semi PT» para procesarlo y registrar el producto final.</p>
+        <p class="muted"><strong>Camino B:</strong> el lote ya queda como un producto terminado (por ejemplo FC12N o FREN) en Congelado interno. Luego debe pasar detector de metales y traspasarse a Congelado externo antes de embarcarse.</p>
+        <p class="muted"><strong>Recepción</strong> es solo para FRESCA recién llegada del campo. Si llega fruta ya congelada de maquila, usa «Maquila IQF»; no uses Recepción ni registres FRESCA como producto terminado.</p>
       </section>
       <div class="workflow-options">
         ${Object.entries(definicionesFlujos).map(([id, flujo]) => `
@@ -596,7 +944,7 @@ function renderizarAutomatizar() {
             <h2>${escaparHtml(flujo.titulo)}</h2>
             <p>${escaparHtml(flujo.descripcion)}</p>
             <div class="workflow-preview">${flujo.pasos.map((paso, indice) => `
-              <span>${indice ? '<span aria-hidden="true">→</span>' : ""}${escaparHtml(etiquetasTipos[paso.tipo])}</span>`).join("")}</div>
+                  <span>${indice ? '<span aria-hidden="true">→</span>' : ""}${escaparHtml(paso.opciones ? paso.titulo : etiquetasTipos[paso.tipo])}</span>`).join("")}</div>
             <button class="button primary" type="button" data-iniciar-flujo="${id}">Iniciar proceso</button>
           </article>`).join("")}
       </div>
@@ -611,14 +959,23 @@ function renderizarAutomatizar() {
           ? "current"
           : "pending";
       const ejecucion = flujoAutomatizacion.ejecuciones[indice];
+      const accionesPaso = estado !== "current"
+        ? ""
+        : paso.opciones
+          ? `<div class="workflow-path-options">${paso.opciones.map((opcion) => `
+              <button class="workflow-path-option" type="button" data-elegir-camino="${opcion.id}">
+                <strong>${escaparHtml(opcion.titulo)}</strong>
+                <span>${escaparHtml(opcion.descripcion)}</span>
+              </button>`).join("")}</div>`
+          : `<button class="button primary" type="button" data-abrir-paso="${indice}">Capturar paso</button>`;
       return `<li class="workflow-step ${estado}">
         <span class="workflow-step-number">${estado === "completed" ? "✓" : indice + 1}</span>
         <div class="workflow-step-content">
           <strong>${escaparHtml(paso.titulo)}</strong>
           <p>${escaparHtml(paso.descripcion)}</p>
-          ${ejecucion ? `<small>Guardado: ${escaparHtml(ejecucion.tarima)} · ${escaparHtml(ejecucion.producto)}</small>` : ""}
+          ${ejecucion ? `<small>Guardado: ${escaparHtml(ejecucion.tarima)} · ${escaparHtml(ejecucion.producto)}${ejecucion.camino ? ` · ${escaparHtml(ejecucion.camino)}` : ""}</small>` : ""}
         </div>
-        ${estado === "current" ? `<button class="button primary" type="button" data-abrir-paso="${indice}">Capturar paso</button>` : ""}
+        ${accionesPaso}
       </li>`;
     }).join("");
     contenedor.innerHTML = `
@@ -657,6 +1014,20 @@ function renderizarAutomatizar() {
       const definicion = definicionesFlujos[flujoAutomatizacion.id];
       const paso = definicion.pasos[flujoAutomatizacion.indice];
       abrirModalMovimiento(paso.tipo, valoresInicialesPaso(paso), paso.descripcion);
+      return;
+    }
+    const botonCamino = evento.target.closest("[data-elegir-camino]");
+    if (botonCamino && flujoAutomatizacion && !flujoAutomatizacion.completado) {
+      const definicion = definicionesFlujos[flujoAutomatizacion.id];
+      const paso = definicion.pasos[flujoAutomatizacion.indice];
+      const opcion = paso.opciones.find((elemento) => elemento.id === botonCamino.dataset.elegirCamino);
+      if (!opcion) return;
+      flujoAutomatizacion.caminoActual = `Camino ${opcion.id}`;
+      abrirModalMovimiento(
+        opcion.tipo,
+        valoresInicialesPaso(opcion),
+        opcion.descripcion,
+      );
     }
   };
 }

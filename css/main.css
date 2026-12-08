@@ -134,6 +134,8 @@ textarea { resize: vertical; }
 .movement-dialog-header h2 { font-size: 1.35rem; letter-spacing: -.04em; margin-bottom: .35rem; }
 .movement-dialog-header .muted { font-size: .82rem; margin-bottom: 0; }
 .folio-note { background: #edf4ef; border-radius: 7px; color: #42584a; font-size: .78rem; line-height: 1.5; margin: 0 0 1rem; padding: .7rem .85rem; }
+.movement-stock-hint { color: var(--muted); font-size: .78rem; line-height: 1.45; margin: -.5rem 0 0; }
+.production-variance { display: grid; gap: .75rem; }
 .movement-dialog .movement-form-footer { justify-content: flex-end; }
 .movement-form-footer .button { min-width: 130px; }
 .workflow-intro { margin: 0 0 1rem; }
@@ -165,6 +167,12 @@ textarea { resize: vertical; }
 .workflow-step-content p { color: var(--muted); font-size: .74rem; line-height: 1.5; margin: .25rem 0 0; }
 .workflow-step-content small { color: var(--green); display: block; font-size: .7rem; font-weight: 700; margin-top: .35rem; }
 .workflow-step.pending { opacity: .63; }
+.workflow-path-options { display: grid; gap: .65rem; grid-column: 2 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workflow-path-option { background: white; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); cursor: pointer; display: grid; gap: .35rem; padding: .8rem; text-align: left; transition: border-color .15s, box-shadow .15s; }
+.workflow-path-option:hover { border-color: var(--leaf); box-shadow: 0 5px 14px rgba(43, 59, 37, .08); }
+.workflow-path-option:focus-visible { box-shadow: 0 0 0 3px #556d4a33; outline: 1px solid var(--green); }
+.workflow-path-option strong { font-size: .78rem; }
+.workflow-path-option span { color: var(--muted); font-size: .7rem; line-height: 1.45; }
 .workflow-success { background: #edf4ef; border-radius: 8px; color: #356b43; font-size: .82rem; font-weight: 700; margin: 1rem 0 0; padding: .85rem 1rem; }
 .form-footer { align-items: center; border-top: 1px solid var(--line); display: flex; gap: 1rem; justify-content: space-between; margin-top: 1.4rem; padding-top: 1.2rem; }
 .form-hint { color: var(--muted); font-size: .76rem; line-height: 1.5; margin: 0; max-width: 470px; }
@@ -333,6 +341,7 @@ td small { color: #747870; display: block; font-size: .75rem; line-height: 1.45;
   .workflow-active-heading > .button { align-self: flex-start; }
   .workflow-step { grid-template-columns: 34px minmax(0, 1fr); padding: .8rem; }
   .workflow-step > .button { grid-column: 2; justify-self: start; }
+  .workflow-path-options { grid-column: 2; grid-template-columns: 1fr; }
   .form-footer { align-items: stretch; flex-direction: column; }
   .movement-form-footer { flex-direction: row; }
   .movement-form-footer .button { width: auto; }

@@ -26,6 +26,7 @@ function definiciones_columnas_importacion(): array
             'permitidas' => [
                 'tipo_movimiento', 'tarima', 'producto_clave', 'cantidad', 'unidad',
                 'almacen_origen', 'almacen_destino', 'referencia', 'po_folio', 'motivo',
+                'proceso_produccion_id', 'produccion_con_diferencia',
             ],
             'requeridas' => ['tipo_movimiento', 'producto_clave', 'cantidad'],
         ],
@@ -530,6 +531,8 @@ function validar_registro_importacion(string $tipo, array $fila, PDO $conexion):
             'referencia' => campo_importacion($fila, 'referencia', $numero, false, 120),
             'po_folio' => strtoupper(campo_importacion($fila, 'po_folio', $numero, false, 40)),
             'motivo' => campo_importacion($fila, 'motivo', $numero, false, 500),
+            'proceso_produccion_id' => campo_importacion($fila, 'proceso_produccion_id', $numero, false, 20),
+            'produccion_con_diferencia' => strtolower(campo_importacion($fila, 'produccion_con_diferencia', $numero, false, 5)),
         ];
         $tiposMovimiento = [
             'recepcion', 'maquila_iqf', 'salida_produccion', 'entrada_produccion',
@@ -577,6 +580,28 @@ function validar_registro_importacion(string $tipo, array $fila, PDO $conexion):
         if ($registro['tipo_movimiento'] === 'embarque' && $registro['po_folio'] === '') {
             throw new InvalidArgumentException("Fila {$numero}: el embarque requiere po_folio.");
         }
+        if (!in_array($registro['produccion_con_diferencia'], ['', '0', '1', 'no', 'si', 'sí'], true)) {
+            throw new InvalidArgumentException("Fila {$numero}: produccion_con_diferencia debe ser 0 o 1.");
+        }
+        $diferenciaProduccion = in_array($registro['produccion_con_diferencia'], ['1', 'si', 'sí'], true);
+        $registro['produccion_con_diferencia'] = $diferenciaProduccion;
+        if ($registro['tipo_movimiento'] === 'entrada_produccion') {
+            $idProceso = filter_var($registro['proceso_produccion_id'], FILTER_VALIDATE_INT);
+            if (!$idProceso || $idProceso < 1) {
+                throw new InvalidArgumentException("Fila {$numero}: la entrada de producción requiere proceso_produccion_id.");
+            }
+            validar_proceso_produccion(
+                $conexion,
+                (int) $idProceso,
+                (float) $registro['cantidad'],
+                (string) $unidadProducto,
+                $diferenciaProduccion,
+                $registro['motivo']
+            );
+            $registro['proceso_produccion_id'] = (int) $idProceso;
+        } elseif ($registro['proceso_produccion_id'] !== '' || $diferenciaProduccion) {
+            throw new InvalidArgumentException("Fila {$numero}: el vínculo de producción solo aplica a entrada_produccion.");
+        }
         $tiposConFolioAutomatico = ['recepcion', 'maquila_iqf', 'entrada_produccion'];
         if ($registro['tarima'] === '' && !in_array($registro['tipo_movimiento'], $tiposConFolioAutomatico, true)) {
             throw new InvalidArgumentException("Fila {$numero}: indica tarima para este movimiento.");
@@ -586,6 +611,12 @@ function validar_registro_importacion(string $tipo, array $fila, PDO $conexion):
                 buscar_almacen_id($registro[$campo]);
             }
         }
+        validar_ruta_producto(
+            $registro['tipo_movimiento'],
+            $registro['producto_clave'],
+            $registro['almacen_origen'],
+            $registro['almacen_destino']
+        );
         if ($registro['tipo_movimiento'] === 'embarque') {
             $consultaPO = $conexion->prepare('SELECT estado, producto_clave FROM ordenes_compra WHERE clave = ?');
             $consultaPO->execute([$registro['po_folio']]);

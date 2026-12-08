@@ -75,10 +75,10 @@ try {
             ['T-001', 'FRESCA', 'recepcion', 1200, 'kg', null, 'Fresa fresca', 'NR-1450', null, '', '2026-12-01 07:30:00'],
             ['T-001', 'FRESCA', 'salida_produccion', 1200, 'kg', 'Fresa fresca', null, '', null, '', '2026-12-01 08:15:00'],
             ['T-090', 'FREN', 'maquila_iqf', 40, 'cubetas', null, 'Congelado interno', 'MAQ-22', null, '', '2026-12-01 08:15:00'],
-            ['T-101', 'FDES', 'entrada_produccion', 350, 'kg', null, 'Semi PT', '', null, '', '2026-12-01 11:40:00'],
-            ['T-102', 'FC12N', 'entrada_produccion', 24, 'cubetas', null, 'Congelado interno', '', null, '', '2026-12-01 11:40:00'],
+            ['T-101', 'FDES', 'entrada_produccion', 1200, 'kg', null, 'Semi PT', '', null, '', '2026-12-01 11:40:00'],
+            ['T-102', 'FC12N', 'maquila_iqf', 24, 'cubetas', null, 'Congelado interno', 'MAQ-23', null, '', '2026-12-01 11:40:00'],
             ['T-102', 'FC12N', 'detector_metales', 24, 'cubetas', 'Congelado interno', 'Congelado interno', '', null, '', '2026-12-01 13:00:00'],
-            ['T-101', 'FDES', 'salida_produccion', 350, 'kg', 'Semi PT', null, '', null, '', '2026-12-02 09:00:00'],
+            ['T-101', 'FDES', 'salida_produccion', 1200, 'kg', 'Semi PT', null, '', null, '', '2026-12-02 09:00:00'],
             ['T-102', 'FC12N', 'traspaso', 24, 'cubetas', 'Congelado interno', 'Congelado externo', '', null, '', '2026-12-02 10:30:00'],
             ['T-090', 'FREN', 'detector_metales', 20, 'cubetas', 'Congelado interno', 'Congelado interno', '', null, '', '2026-12-03 07:30:00'],
             ['T-090', 'FREN', 'traspaso', 20, 'cubetas', 'Congelado interno', 'Congelado externo', '', null, '', '2026-12-03 07:45:00'],
@@ -96,7 +96,29 @@ try {
         $guardarExistencia = $conexion->prepare(
             'INSERT INTO existencias (tarima, producto_clave, almacen_id, cantidad)
              VALUES (?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE cantidad = VALUES(cantidad)'
+             ON DUPLICATE KEY UPDATE
+                 producto_clave = VALUES(producto_clave),
+                 almacen_id = VALUES(almacen_id),
+                 cantidad = VALUES(cantidad)'
+        );
+        $insertarProceso = $conexion->prepare(
+            "INSERT INTO procesos_produccion (movimiento_salida_id) VALUES (?)"
+        );
+        $buscarProcesoPendiente = $conexion->prepare(
+            "SELECT id, movimiento_salida_id
+             FROM procesos_produccion
+             WHERE estado = 'Pendiente'
+             ORDER BY id
+             LIMIT 1
+             FOR UPDATE"
+        );
+        $consultaSalidaProceso = $conexion->prepare(
+            'SELECT cantidad, unidad FROM movimientos WHERE id = ?'
+        );
+        $cerrarProceso = $conexion->prepare(
+            "UPDATE procesos_produccion
+             SET movimiento_entrada_id = ?, estado = 'Completado'
+             WHERE id = ? AND estado = 'Pendiente'"
         );
 
         foreach ($movimientosEjemplo as $indice => $fila) {
@@ -129,6 +151,28 @@ try {
                 $idOrigen, $idDestino, $referencia, $folioPO, $motivo, $fechaMovimiento, $fechaProceso,
                 $saldoOrigenAntes, $saldoOrigenDespues, $saldoDestinoAntes, $saldoDestinoDespues, $idOperador,
             ]);
+            $idMovimiento = (int) $conexion->lastInsertId();
+            if ($tipo_movimiento === 'salida_produccion') {
+                $insertarProceso->execute([$idMovimiento]);
+            } elseif ($tipo_movimiento === 'entrada_produccion') {
+                $buscarProcesoPendiente->execute();
+                $proceso = $buscarProcesoPendiente->fetch();
+                if (!$proceso) {
+                    throw new RuntimeException('La entrada de producción de ejemplo no tiene una salida pendiente.');
+                }
+                $consultaSalidaProceso->execute([$proceso['movimiento_salida_id']]);
+                $salida = $consultaSalidaProceso->fetch();
+                if (
+                    abs((float) $salida['cantidad'] - (float) $cantidad) >= 0.000001
+                    || $salida['unidad'] !== $unidad
+                ) {
+                    throw new RuntimeException('Las cantidades de entrada y salida de producción de ejemplo no coinciden.');
+                }
+                $cerrarProceso->execute([$idMovimiento, $proceso['id']]);
+                if ($cerrarProceso->rowCount() !== 1) {
+                    throw new RuntimeException('No se pudo cerrar el proceso de producción de ejemplo.');
+                }
+            }
         }
         $conexion->exec("UPDATE ordenes_compra SET estado = 'Surtida' WHERE clave = 'PO-305'");
         $conexion->commit();

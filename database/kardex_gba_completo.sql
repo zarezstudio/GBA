@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS existencias (
     almacen_id BIGINT UNSIGNED NOT NULL,
     cantidad DECIMAL(14,3) NOT NULL DEFAULT 0,
     PRIMARY KEY (tarima, producto_clave, almacen_id),
+    CONSTRAINT uq_existencias_tarima UNIQUE (tarima),
     CONSTRAINT fk_existencia_producto FOREIGN KEY (producto_clave) REFERENCES productos(clave),
     CONSTRAINT fk_existencia_almacen FOREIGN KEY (almacen_id) REFERENCES almacenes(id),
     CONSTRAINT chk_existencia_no_negativa CHECK (cantidad >= 0),
@@ -175,6 +176,22 @@ CREATE TABLE IF NOT EXISTS movimientos (
     INDEX idx_movimiento_orden (po_folio, tipo_movimiento)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS procesos_produccion (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    movimiento_salida_id BIGINT UNSIGNED NOT NULL UNIQUE,
+    movimiento_entrada_id BIGINT UNSIGNED NULL UNIQUE,
+    estado ENUM('Pendiente', 'Completado', 'Diferencia') NOT NULL DEFAULT 'Pendiente',
+    CONSTRAINT fk_proceso_salida FOREIGN KEY (movimiento_salida_id) REFERENCES movimientos(id),
+    CONSTRAINT fk_proceso_entrada FOREIGN KEY (movimiento_entrada_id) REFERENCES movimientos(id),
+    CONSTRAINT chk_proceso_movimientos CHECK (
+        movimiento_entrada_id IS NULL OR movimiento_entrada_id <> movimiento_salida_id
+    ),
+    CONSTRAINT chk_proceso_estado CHECK (
+        (estado = 'Pendiente' AND movimiento_entrada_id IS NULL)
+        OR (estado IN ('Completado', 'Diferencia') AND movimiento_entrada_id IS NOT NULL)
+    )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 START TRANSACTION;
 
 INSERT INTO usuarios (id, nombre_usuario, nombre_visible, rol, hash_contrasena, es_demo) VALUES
@@ -216,18 +233,18 @@ INSERT INTO movimientos (
     (3, 'demo-3', 'T-090', 'FREN', 'maquila_iqf', 40.000, 'cubetas',
      NULL, 3, 'MAQ-22', NULL, '', '2026-12-01 08:15:00', NULL,
      NULL, NULL, 0.000, 40.000, 1),
-    (4, 'demo-4', 'T-101', 'FDES', 'entrada_produccion', 350.000, 'kg',
+    (4, 'demo-4', 'T-101', 'FDES', 'entrada_produccion', 1200.000, 'kg',
      NULL, 2, '', NULL, '', '2026-12-01 11:40:00', '2026-12-01 11:40:00',
-     NULL, NULL, 0.000, 350.000, 1),
-    (5, 'demo-5', 'T-102', 'FC12N', 'entrada_produccion', 24.000, 'cubetas',
-     NULL, 3, '', NULL, '', '2026-12-01 11:40:00', '2026-12-01 11:40:00',
+     NULL, NULL, 0.000, 1200.000, 1),
+    (5, 'demo-5', 'T-102', 'FC12N', 'maquila_iqf', 24.000, 'cubetas',
+     NULL, 3, 'MAQ-23', NULL, '', '2026-12-01 11:40:00', NULL,
      NULL, NULL, 0.000, 24.000, 1),
     (6, 'demo-6', 'T-102', 'FC12N', 'detector_metales', 24.000, 'cubetas',
      3, 3, '', NULL, '', '2026-12-01 13:00:00', NULL,
      24.000, 24.000, 24.000, 24.000, 1),
-    (7, 'demo-7', 'T-101', 'FDES', 'salida_produccion', 350.000, 'kg',
+    (7, 'demo-7', 'T-101', 'FDES', 'salida_produccion', 1200.000, 'kg',
      2, NULL, '', NULL, '', '2026-12-02 09:00:00', '2026-12-02 09:00:00',
-     350.000, 0.000, NULL, NULL, 1),
+     1200.000, 0.000, NULL, NULL, 1),
     (8, 'demo-8', 'T-102', 'FC12N', 'traspaso', 24.000, 'cubetas',
      3, 4, '', NULL, '', '2026-12-02 10:30:00', NULL,
      24.000, 0.000, 0.000, 24.000, 1),
@@ -240,6 +257,10 @@ INSERT INTO movimientos (
     (11, 'demo-11', 'T-090', 'FREN', 'embarque', 20.000, 'cubetas',
      4, NULL, '', 'PO-305', '', '2026-12-03 08:05:00', NULL,
      20.000, 0.000, NULL, NULL, 1);
+
+INSERT INTO procesos_produccion (id, movimiento_salida_id, movimiento_entrada_id, estado) VALUES
+    (1, 2, 4, 'Completado'),
+    (2, 7, NULL, 'Pendiente');
 
 INSERT INTO existencias (tarima, producto_clave, almacen_id, cantidad) VALUES
     ('T-001', 'FRESCA', 1, 0.000),
