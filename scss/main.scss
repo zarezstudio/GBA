@@ -217,6 +217,11 @@ textarea { resize: vertical; }
 .movement-dialog-header { align-items: flex-start; display: flex; gap: 1rem; justify-content: space-between; margin-bottom: 1.25rem; }
 .movement-dialog-header h2 { font-size: 1.35rem; letter-spacing: -.04em; margin-bottom: .35rem; }
 .movement-dialog-header .muted { font-size: .82rem; margin-bottom: 0; }
+.report-dialog { max-width: 1180px; }
+.report-table-wrap { max-height: min(48vh, 500px); overflow: auto; }
+.report-summary, .report-note { font-size: .82rem; }
+.report-note { margin: .75rem 0 0; }
+.report-dialog .movement-form-footer { background: $white; bottom: 0; padding-top: .75rem; position: sticky; z-index: 1; }
 .folio-note { background: #edf4ef; border-radius: 7px; color: #42584a; font-size: .78rem; line-height: 1.5; margin: 0 0 1rem; padding: .7rem .85rem; }
 .movement-stock-hint { color: $muted; font-size: .78rem; line-height: 1.45; margin: -.5rem 0 0; }
 .production-variance { display: grid; gap: .75rem; }

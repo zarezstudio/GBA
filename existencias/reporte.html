@@ -15,11 +15,13 @@
   <header id="app-header" class="topbar"></header>
   <main class="main-content">
     <div id="toast" class="toast hidden" role="status"></div>
-    <div class="page-heading"><div><p class="eyebrow">INVENTARIO ACTUAL</p><h1>Existencias</h1>
-      <p class="muted texto-ayuda">Saldos disponibles por almacén, producto y tarima.</p></div>
-      <a class="button primary export-button" href="/api/existencias.php?exportacion=excel">
-        <span class="material-symbols-outlined" aria-hidden="true">download</span><span>Exportar a Excel</span>
-      </a></div>
+    <div class="page-heading">
+      <div><p class="eyebrow">INVENTARIO ACTUAL</p><h1>Existencias</h1>
+        <p class="muted texto-ayuda">Saldos disponibles por almacén, producto y tarima.</p></div>
+      <button id="abrir-reporte-existencias" class="button primary export-button" type="button">
+        <span class="material-symbols-outlined" aria-hidden="true">description</span><span>Ver reporte</span>
+      </button>
+    </div>
     <div id="existencias-summary" class="existencias-summary"></div>
     <div class="card filter-bar existencias-filters">
       <div class="filter-field">
@@ -41,6 +43,28 @@
       <thead><tr><th>Almacén</th><th>Tarima</th><th>Producto</th><th>Descripción</th><th class="text-right">Existencia</th></tr></thead>
       <tbody id="existencias-rows"></tbody>
     </table></div><div id="existencias-pagination" class="table-pagination"></div></div>
+    <dialog id="modal-reporte-existencias" class="movement-dialog report-dialog" aria-labelledby="titulo-reporte-existencias">
+      <div class="movement-dialog-header">
+        <div>
+          <p class="eyebrow">REPORTE</p>
+          <h2 id="titulo-reporte-existencias">Vista previa de existencias</h2>
+          <p id="resumen-reporte-existencias" class="muted report-summary"></p>
+        </div>
+        <button id="cerrar-reporte-existencias" class="button text-button" type="button" aria-label="Cerrar reporte">Cerrar</button>
+      </div>
+      <div class="table-wrap report-table-wrap">
+        <table class="existencias-table">
+          <thead><tr><th>Almacén</th><th>Tarima</th><th>Producto</th><th>Descripción</th><th class="text-right">Existencia</th></tr></thead>
+          <tbody id="filas-reporte-existencias"></tbody>
+        </table>
+      </div>
+      <p id="nota-reporte-existencias" class="muted report-note"></p>
+      <div class="form-footer movement-form-footer">
+        <a id="descargar-reporte-existencias" class="button primary" href="/api/existencias.php?exportacion=excel">
+          <span class="material-symbols-outlined" aria-hidden="true">download</span><span>Exportar a Excel</span>
+        </a>
+      </div>
+    </dialog>
   </main>
 </body>
 </html>

@@ -35,6 +35,7 @@ $rutasApiPermitidas = [
     'api/inicializar.php',
     'api/catalogos.php',
     'api/movimientos.php',
+    'api/historial.php',
     'api/ordenes.php',
     'api/existencias.php',
     'api/tarimas.php',

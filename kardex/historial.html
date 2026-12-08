@@ -15,8 +15,13 @@
   <header id="app-header" class="topbar"></header>
   <main class="main-content">
     <div id="toast" class="toast hidden" role="status"></div>
-    <div class="page-heading"><div><p class="eyebrow">TRAZABILIDAD</p><h1>Kardex</h1>
-      <p class="muted texto-ayuda">Historial inmutable de entradas, salidas y ajustes.</p></div></div>
+    <div class="page-heading">
+      <div><p class="eyebrow">TRAZABILIDAD</p><h1>Kardex</h1>
+        <p class="muted texto-ayuda">Historial inmutable de entradas, salidas y ajustes.</p></div>
+      <button id="abrir-reporte-kardex" class="button primary export-button" type="button">
+        <span class="material-symbols-outlined" aria-hidden="true">description</span><span>Ver reporte</span>
+      </button>
+    </div>
     <div class="card filter-bar kardex-filters">
       <div class="filter-field">
         <label for="filter-tarima">Tarima</label>
@@ -50,6 +55,28 @@
       <tbody id="movimiento-rows"></tbody>
     </table></div><div id="kardex-empty" class="empty-state hidden">No se encontraron movimientos con los filtros seleccionados.</div>
       <div id="kardex-pagination" class="table-pagination"></div></div>
+    <dialog id="modal-reporte-kardex" class="movement-dialog report-dialog" aria-labelledby="titulo-reporte-kardex">
+      <div class="movement-dialog-header">
+        <div>
+          <p class="eyebrow">REPORTE</p>
+          <h2 id="titulo-reporte-kardex">Vista previa del Kardex</h2>
+          <p id="resumen-reporte-kardex" class="muted report-summary"></p>
+        </div>
+        <button id="cerrar-reporte-kardex" class="button text-button" type="button" aria-label="Cerrar reporte">Cerrar</button>
+      </div>
+      <div class="table-wrap report-table-wrap">
+        <table class="kardex-table">
+          <thead><tr><th>Fecha / captura</th><th>Movimiento</th><th>Tarima / producto</th><th>Origen → destino</th><th>Cantidad</th><th>Saldo después</th><th>Usuario</th></tr></thead>
+          <tbody id="filas-reporte-kardex"></tbody>
+        </table>
+      </div>
+      <p id="nota-reporte-kardex" class="muted report-note"></p>
+      <div class="form-footer movement-form-footer">
+        <a id="descargar-reporte-kardex" class="button primary" href="/api/historial.php?exportacion=excel">
+          <span class="material-symbols-outlined" aria-hidden="true">download</span><span>Exportar a Excel</span>
+        </a>
+      </div>
+    </dialog>
   </main>
 </body>
 </html>

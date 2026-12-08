@@ -1201,12 +1201,41 @@ async function enviarMovimiento(evento) {
   }
 }
 
+function filaKardex(elemento) {
+  let saldo;
+  let almacenOrigen = elemento.almacen_origen || "—";
+  if (elemento.tipo_movimiento === "recepcion") almacenOrigen = "Recepción";
+  if (elemento.tipo_movimiento === "entrada_produccion") almacenOrigen = "Producción";
+  if (elemento.tipo_movimiento === "maquila_iqf") almacenOrigen = "Maquila IQF";
+  const almacenDestino = elemento.tipo_movimiento === "salida_produccion"
+    ? "Producción"
+    : elemento.almacen_destino || "—";
+  if (elemento.tipo_movimiento === "traspaso") {
+    saldo = `<div>${escaparHtml(elemento.almacen_origen)}: ${formatearCantidad(elemento.saldo_origen_despues)}</div>
+      <div>${escaparHtml(elemento.almacen_destino)}: ${formatearCantidad(elemento.saldo_destino_despues)}</div>`;
+  } else if (elemento.saldo_origen_despues !== null) {
+    saldo = `${formatearCantidad(elemento.saldo_origen_despues)} ${escaparHtml(elemento.unidad)}`;
+  } else {
+    saldo = `${formatearCantidad(elemento.saldo_destino_despues)} ${escaparHtml(elemento.unidad)}`;
+  }
+  return `<tr class="kardex-row">
+    <td class="kardex-date">${formatearFecha(elemento.fecha_movimiento)}<small>Capturado ${formatearFecha(elemento.fecha_captura)}</small></td>
+    <td><span class="tipo_movimiento-tag tipo-${escaparHtml(elemento.tipo_movimiento)}">${escaparHtml(etiquetasTipos[elemento.tipo_movimiento] || elemento.tipo_movimiento)}</span>
+      ${elemento.referencia ? `<small>Ref. ${escaparHtml(elemento.referencia)}</small>` : ""}
+      ${elemento.motivo ? `<small>${escaparHtml(elemento.motivo)}</small>` : ""}</td>
+    <td><strong class="kardex-tarima">${escaparHtml(elemento.tarima)}</strong><small>${escaparHtml(elemento.producto_clave)} · ${escaparHtml(elemento.producto)}</small></td>
+    <td>${escaparHtml(almacenOrigen)} <span class="arrow">→</span> ${escaparHtml(almacenDestino)}</td>
+    <td class="kardex-quantity">${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}${elemento.tipo_movimiento === "detector_metales" ? "<small>Sin descuento</small>" : ""}</td>
+    <td class="kardex-balance">${saldo}</td><td>${escaparHtml(elemento.usuario_nombre)}</td></tr>`;
+}
+
 function renderizarKardex() {
   $("#filter-producto").innerHTML = `<option value="">Todos los productos</option>${opcionesProductos()}`;
   $("#filter-tipo").innerHTML = `<option value="">Todos los movimientos</option>${Object.entries(etiquetasTipos)
     .map(([tipo, etiqueta]) => `<option value="${tipo}">${escaparHtml(etiqueta)}</option>`).join("")}`;
   $("#filter-almacen").innerHTML = `<option value="">Todos los almacenes</option>${opcionesAlmacenes("", false)}`;
   let pagina = 1;
+  let filasFiltradas = [];
   const actualizarTabla = () => {
     const tarima = $("#filter-tarima").value.trim().toLowerCase();
     const claveProducto = $("#filter-producto").value;
@@ -1214,7 +1243,7 @@ function renderizarKardex() {
     const almacen = $("#filter-almacen").value;
     const desde = $("#filter-desde").value;
     const hasta = $("#filter-hasta").value;
-    const filas = estadoAplicacion.movimientos.filter((elemento) => {
+    filasFiltradas = estadoAplicacion.movimientos.filter((elemento) => {
       const fecha = String(elemento.fecha_movimiento).slice(0, 10);
       return String(elemento.tarima).toLowerCase().includes(tarima)
         && (!claveProducto || elemento.producto_clave === claveProducto)
@@ -1223,30 +1252,11 @@ function renderizarKardex() {
         && (!desde || fecha >= desde)
         && (!hasta || fecha <= hasta);
     });
-    const totalPaginas = Math.max(1, Math.ceil(filas.length / REGISTROS_POR_PAGINA));
+    const totalPaginas = Math.max(1, Math.ceil(filasFiltradas.length / REGISTROS_POR_PAGINA));
     pagina = Math.min(pagina, totalPaginas);
-    $("#movimiento-rows").innerHTML = registrosDePagina(filas, pagina).map((elemento) => {
-      let saldo;
-      if (elemento.tipo_movimiento === "traspaso") {
-        saldo = `<div>${escaparHtml(elemento.almacen_origen)}: ${formatearCantidad(elemento.saldo_origen_despues)}</div>
-          <div>${escaparHtml(elemento.almacen_destino)}: ${formatearCantidad(elemento.saldo_destino_despues)}</div>`;
-      } else if (elemento.saldo_origen_despues !== null) {
-        saldo = `${formatearCantidad(elemento.saldo_origen_despues)} ${escaparHtml(elemento.unidad)}`;
-      } else {
-        saldo = `${formatearCantidad(elemento.saldo_destino_despues)} ${escaparHtml(elemento.unidad)}`;
-      }
-      return `<tr class="kardex-row">
-        <td class="kardex-date">${formatearFecha(elemento.fecha_movimiento)}<small>Capturado ${formatearFecha(elemento.fecha_captura)}</small></td>
-        <td><span class="tipo_movimiento-tag tipo-${escaparHtml(elemento.tipo_movimiento)}">${escaparHtml(etiquetasTipos[elemento.tipo_movimiento] || elemento.tipo_movimiento)}</span>
-          ${elemento.referencia ? `<small>Ref. ${escaparHtml(elemento.referencia)}</small>` : ""}
-          ${elemento.motivo ? `<small>${escaparHtml(elemento.motivo)}</small>` : ""}</td>
-        <td><strong class="kardex-tarima">${escaparHtml(elemento.tarima)}</strong><small>${escaparHtml(elemento.producto_clave)} · ${escaparHtml(elemento.producto)}</small></td>
-        <td>${escaparHtml(elemento.almacen_origen || "—")} <span class="arrow">→</span> ${escaparHtml(elemento.almacen_destino || "—")}</td>
-        <td class="kardex-quantity">${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}${elemento.tipo_movimiento === "detector_metales" ? "<small>Sin descuento</small>" : ""}</td>
-        <td class="kardex-balance">${saldo}</td><td>${escaparHtml(elemento.usuario_nombre)}</td></tr>`;
-    }).join("");
-    $("#kardex-empty").classList.toggle("hidden", filas.length > 0);
-    renderizarPaginacion("#kardex-pagination", filas.length, pagina, (nuevaPagina) => {
+    $("#movimiento-rows").innerHTML = registrosDePagina(filasFiltradas, pagina).map(filaKardex).join("");
+    $("#kardex-empty").classList.toggle("hidden", filasFiltradas.length > 0);
+    renderizarPaginacion("#kardex-pagination", filasFiltradas.length, pagina, (nuevaPagina) => {
       pagina = nuevaPagina;
       actualizarTabla();
     });
@@ -1268,6 +1278,46 @@ function renderizarKardex() {
     cambiarFiltro();
   };
   actualizarTabla();
+  const dialogoReporte = $("#modal-reporte-kardex");
+  $("#abrir-reporte-kardex").onclick = () => {
+    const limiteVistaPrevia = 100;
+    const filasVistaPrevia = filasFiltradas.slice(0, limiteVistaPrevia);
+    $("#resumen-reporte-kardex").textContent = `${filasFiltradas.length} movimientos coinciden con los filtros actuales.`;
+    $("#filas-reporte-kardex").innerHTML = filasVistaPrevia.length
+      ? filasVistaPrevia.map(filaKardex).join("")
+      : filaVacia(7, "No hay movimientos con los filtros seleccionados.");
+    $("#nota-reporte-kardex").textContent = filasFiltradas.length > limiteVistaPrevia
+      ? `Vista previa de ${limiteVistaPrevia} registros. La descarga incluye hasta 10,000 movimientos coincidentes.`
+      : "La descarga incluye los movimientos que coinciden con los filtros actuales.";
+    const filtros = new URLSearchParams();
+    [
+      ["tarima", $("#filter-tarima").value.trim()],
+      ["producto_clave", $("#filter-producto").value],
+      ["tipo_movimiento", $("#filter-tipo").value],
+      ["almacen", $("#filter-almacen").value],
+      ["desde", $("#filter-desde").value],
+      ["hasta", $("#filter-hasta").value],
+    ].forEach(([nombre, valor]) => {
+      if (valor) filtros.set(nombre, valor);
+    });
+    const query = filtros.toString();
+    $("#descargar-reporte-kardex").href = `/api/historial.php?exportacion=excel${query ? `&${query}` : ""}`;
+    dialogoReporte.showModal();
+  };
+  $("#cerrar-reporte-kardex").onclick = () => dialogoReporte.close();
+  dialogoReporte.onclick = (evento) => {
+    if (evento.target === dialogoReporte) dialogoReporte.close();
+  };
+}
+
+function filaExistencia(elemento) {
+  return `<tr>
+    <td><span class="almacen-tag">${escaparHtml(elemento.almacen)}</span></td>
+    <td><strong>${escaparHtml(elemento.tarima)}</strong></td>
+    <td>${escaparHtml(elemento.producto_clave)}</td>
+    <td>${escaparHtml(elemento.producto)}</td>
+    <td class="text-right"><strong>${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}</strong></td>
+  </tr>`;
 }
 
 function renderizarExistencias() {
@@ -1285,26 +1335,24 @@ function renderizarExistencias() {
       <strong>${cantidad}</strong>
     </div>`).join("");
   let pagina = 1;
+  let filasFiltradas = [];
   const actualizarTabla = () => {
     const busqueda = $("#existencias-busqueda").value.trim().toLowerCase();
     const almacen = $("#existencias-almacen").value;
     const producto = $("#existencias-producto").value;
-    const filas = estadoAplicacion.existencias.filter((elemento) => {
+    filasFiltradas = estadoAplicacion.existencias.filter((elemento) => {
       const texto = [elemento.tarima, elemento.producto_clave, elemento.producto]
         .map((valor) => String(valor || "").toLowerCase()).join(" ");
       return texto.includes(busqueda)
         && (!almacen || elemento.almacen === almacen)
         && (!producto || elemento.producto_clave === producto);
     });
-    const totalPaginas = Math.max(1, Math.ceil(filas.length / REGISTROS_POR_PAGINA));
+    const totalPaginas = Math.max(1, Math.ceil(filasFiltradas.length / REGISTROS_POR_PAGINA));
     pagina = Math.min(pagina, totalPaginas);
-    const paginaActual = registrosDePagina(filas, pagina);
-    $("#existencias-rows").innerHTML = paginaActual.length ? paginaActual.map((elemento) => `<tr>
-      <td><span class="almacen-tag">${escaparHtml(elemento.almacen)}</span></td>
-      <td><strong>${escaparHtml(elemento.tarima)}</strong></td><td>${escaparHtml(elemento.producto_clave)}</td>
-      <td>${escaparHtml(elemento.producto)}</td><td class="text-right"><strong>${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}</strong></td></tr>`).join("")
-      : filaVacia(5, filas.length ? "No se encontraron existencias en esta página." : "No se encontraron existencias con los filtros seleccionados.");
-    renderizarPaginacion("#existencias-pagination", filas.length, pagina, (nuevaPagina) => {
+    const paginaActual = registrosDePagina(filasFiltradas, pagina);
+    $("#existencias-rows").innerHTML = paginaActual.length ? paginaActual.map(filaExistencia).join("")
+      : filaVacia(5, filasFiltradas.length ? "No se encontraron existencias en esta página." : "No se encontraron existencias con los filtros seleccionados.");
+    renderizarPaginacion("#existencias-pagination", filasFiltradas.length, pagina, (nuevaPagina) => {
       pagina = nuevaPagina;
       actualizarTabla();
     });
@@ -1324,6 +1372,35 @@ function renderizarExistencias() {
     cambiarFiltro();
   };
   actualizarTabla();
+  const dialogoReporte = $("#modal-reporte-existencias");
+  $("#abrir-reporte-existencias").onclick = () => {
+    const limiteVistaPrevia = 100;
+    const filasVistaPrevia = filasFiltradas.slice(0, limiteVistaPrevia);
+    $("#resumen-reporte-existencias").textContent =
+      `${new Intl.NumberFormat("es-MX").format(filasFiltradas.length)} tarimas coinciden con los filtros actuales.`;
+    $("#filas-reporte-existencias").innerHTML = filasVistaPrevia.length
+      ? filasVistaPrevia.map(filaExistencia).join("")
+      : filaVacia(5, "No hay existencias con los filtros seleccionados.");
+    $("#nota-reporte-existencias").textContent = filasFiltradas.length > limiteVistaPrevia
+      ? `Vista previa de ${limiteVistaPrevia} tarimas. La descarga incluirá todos los resultados filtrados.`
+      : "La descarga incluirá las existencias que coinciden con los filtros actuales.";
+    const filtros = new URLSearchParams();
+    [
+      ["busqueda", $("#existencias-busqueda").value.trim()],
+      ["almacen", $("#existencias-almacen").value],
+      ["producto_clave", $("#existencias-producto").value],
+    ].forEach(([nombre, valor]) => {
+      if (valor) filtros.set(nombre, valor);
+    });
+    const query = filtros.toString();
+    $("#descargar-reporte-existencias").href =
+      `/api/existencias.php?exportacion=excel${query ? `&${query}` : ""}`;
+    dialogoReporte.showModal();
+  };
+  $("#cerrar-reporte-existencias").onclick = () => dialogoReporte.close();
+  dialogoReporte.onclick = (evento) => {
+    if (evento.target === dialogoReporte) dialogoReporte.close();
+  };
 }
 
 function claseEstadoOrden(estado) {
