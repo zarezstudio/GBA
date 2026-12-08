@@ -2,8 +2,8 @@
 
 @mixin focus-ring {
   outline: none;
-  border-color: #4a8a6e;
-  box-shadow: 0 0 0 3px #4a8a6e1d;
+  border-color: $leaf;
+  box-shadow: 0 0 0 3px #556d4a1d;
 }
 
 @mixin card {
