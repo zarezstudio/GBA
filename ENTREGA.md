@@ -1,24 +1,25 @@
 # Entrega técnica — GBA Alimentos
 
-**Estado:** MVP implementado en PHP, MySQL, JavaScript, HTML y SCSS; falta
-validar la instalación completa con credenciales MySQL disponibles.
+**Estado:** MVP implementado en PHP, MySQL, JavaScript, HTML y SCSS. Esquema,
+datos demo y flujos principales validados en el servidor local.
 
 **Terminado:** inicio de sesión con roles; catálogos y POs; captura móvil de los
 movimientos solicitados; historial de Kardex; existencias por tarima y almacén;
-exportación CSV compatible con Excel; datos de ejemplo; README y esquema de
-base de datos. El servidor bloquea salidas sin stock, POs canceladas, ajustes
-sin supervisor/motivo y peticiones repetidas con la misma llave. Los movimientos
-no se editan ni eliminan.
+exportación CSV compatible con Excel; procesos guiados de recepción, maquila,
+Semi PT y calidad; datos de ejemplo; README y esquema de base de datos. El
+servidor bloquea salidas sin stock, POs canceladas, ajustes sin
+supervisor/motivo y peticiones repetidas con la misma llave. Los movimientos no
+se editan ni eliminan. En embarques, producto, unidad y saldo pendiente se
+obtienen de la PO; fecha y hora se asignan al guardar en el servidor.
 
 **Caso de ejemplo:** la salida de 30 cubetas de `T-102` se rechaza porque solo
 hay 24. Los registros válidos terminan con 24 cubetas de `FC12N` en Congelado
 externo y 20 cubetas de `FREN` de `T-090` en Congelado interno.
 
-**Pendiente antes de presentar:** configurar `.env`, ejecutar la instalación y
-demo en un servidor MySQL accesible; comprobar el flujo con los tres
-roles; publicar el repositorio y grabar el video/demo. La salida de Excel es CSV
-UTF-8 compatible con Excel, no un libro `.xlsx`. En esta sesión no se pudo
-ejecutar la semilla porque MySQL rechazó las credenciales locales configuradas.
+**Pendiente antes de presentar:** publicar el repositorio en GitHub y grabar el
+video/demo. El repositorio local inicial ya está creado; falta agregar el remoto
+cuando se tenga su URL. La salida de Excel es CSV UTF-8 compatible con Excel,
+no un libro `.xlsx`.
 
 **Mejoras posteriores:** pruebas de integración concurrentes, bitácora de
 intentos rechazados, recuperación de sesión persistente, despliegue con HTTPS,

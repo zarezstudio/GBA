@@ -6,20 +6,26 @@ const estadoAplicacion = {
   ordenes: [],
 };
 
+let flujoAutomatizacion = null;
+
 const rutasPaginas = {
   movimiento: "/app/6551941d943562b51e9b78c2c7d5ed9a",
+  automatizar: "/app/4bd4a8f0566d4cb699c5681b89a740d2",
   kardex: "/app/bf0881e6371756482a53129d67c44bf0",
   existencias: "/app/994a9dc9d43433153fb6cfab9cc452de",
   ordenes: "/app/bb7e9c485827654233470f0f7af954d4",
   catalogos: "/app/decc25d702fdd38935be0f9b1412e581",
+  carga: "/app/c6de3ec324aa4186b249e9679f195fe0",
 };
 
 const nombresPaginas = {
   movimiento: "Captura",
+  automatizar: "Automatizar",
   kardex: "Kardex",
   existencias: "Existencias",
   ordenes: "Órdenes de compra",
   catalogos: "Catálogos",
+  carga: "Carga de datos",
 };
 
 const etiquetasTipos = {
@@ -35,6 +41,18 @@ const etiquetasTipos = {
 };
 
 const REGISTROS_POR_PAGINA = 5;
+const COLUMNAS_IMPORTACION = {
+  productos: {
+    encabezados: "clave, descripcion, corte, medida, azucar, presentacion, unidad",
+    obligatorias: "clave, descripcion, presentacion, unidad",
+  },
+  almacenes: { encabezados: "nombre, descripcion", obligatorias: "nombre" },
+  ordenes_compra: { encabezados: "cliente, producto_clave, cantidad", obligatorias: "cliente, producto_clave, cantidad" },
+  movimientos: {
+    encabezados: "tipo_movimiento, tarima, producto_clave, cantidad, unidad, almacen_origen, almacen_destino, referencia, po_folio, motivo",
+    obligatorias: "tipo_movimiento, producto_clave, cantidad",
+  },
+};
 
 const definicionesMovimientos = {
   recepcion: {
@@ -85,6 +103,102 @@ const definicionesMovimientos = {
   },
 };
 
+const definicionesFlujos = {
+  recepcion_produccion: {
+    titulo: "Recepción a producción",
+    descripcion: "Registra la fruta recibida, envíala a proceso y captura el producto terminado.",
+    pasos: [
+      {
+        tipo: "recepcion",
+        titulo: "Recibir fruta",
+        descripcion: "Registra la nota de recepción y asigna una tarima automáticamente.",
+        valoresIniciales: { almacen_destino: "Fresa fresca" },
+      },
+      {
+        tipo: "salida_produccion",
+        titulo: "Enviar a producción",
+        descripcion: "Continúa con la tarima y el producto registrados en el paso anterior.",
+        usarTarimaAnterior: true,
+        usarProductoAnterior: true,
+        valoresIniciales: { almacen_origen: "Fresa fresca" },
+      },
+      {
+        tipo: "entrada_produccion",
+        titulo: "Registrar producto terminado",
+        descripcion: "Indica el producto resultante y el almacén; el sistema asigna una tarima.",
+        valoresIniciales: { almacen_destino: "Congelado interno" },
+      },
+    ],
+  },
+  maquila_produccion: {
+    titulo: "Maquila IQF a producción",
+    descripcion: "Registra el IQF recibido, envíalo a proceso y captura el producto resultante.",
+    pasos: [
+      {
+        tipo: "maquila_iqf",
+        titulo: "Recibir producto de maquila IQF",
+        descripcion: "Registra la referencia de maquila; esta entrada no establece hora de proceso.",
+        valoresIniciales: { almacen_destino: "Congelado interno" },
+      },
+      {
+        tipo: "salida_produccion",
+        titulo: "Enviar maquila a producción",
+        descripcion: "Continúa con la tarima recibida y registra el inicio del proceso.",
+        usarTarimaAnterior: true,
+        usarProductoAnterior: true,
+        valoresIniciales: { almacen_origen: "Congelado interno" },
+      },
+      {
+        tipo: "entrada_produccion",
+        titulo: "Registrar producto resultante",
+        descripcion: "Indica el producto terminado y almacén de destino; se asigna tarima nueva.",
+        valoresIniciales: { almacen_destino: "Congelado interno" },
+      },
+    ],
+  },
+  semi_pt_producto: {
+    titulo: "Semi PT a producto terminado",
+    descripcion: "Envía una tarima semiterminada a proceso y registra el producto resultante.",
+    pasos: [
+      {
+        tipo: "salida_produccion",
+        titulo: "Enviar Semi PT a producción",
+        descripcion: "Selecciona la tarima existente en Semi PT.",
+        valoresIniciales: { almacen_origen: "Semi PT" },
+      },
+      {
+        tipo: "entrada_produccion",
+        titulo: "Registrar producto resultante",
+        descripcion: "Selecciona producto y almacén de destino; se asignará una tarima nueva.",
+        valoresIniciales: { almacen_destino: "Congelado interno" },
+      },
+    ],
+  },
+  calidad_almacen_externo: {
+    titulo: "Calidad y almacén externo",
+    descripcion: "Registra la inspección de metales sin descontar y luego traspasa la tarima.",
+    pasos: [
+      {
+        tipo: "detector_metales",
+        titulo: "Registrar detector de metales",
+        descripcion: "La cantidad inspeccionada no se resta del saldo.",
+        valoresIniciales: { almacen_origen: "Congelado interno" },
+      },
+      {
+        tipo: "traspaso",
+        titulo: "Traspasar a congelado externo",
+        descripcion: "Continúa con la misma tarima y producto del paso anterior.",
+        usarTarimaAnterior: true,
+        usarProductoAnterior: true,
+        valoresIniciales: {
+          almacen_origen: "Congelado interno",
+          almacen_destino: "Congelado externo",
+        },
+      },
+    ],
+  },
+};
+
 const $ = (selector, raiz = document) => raiz.querySelector(selector);
 const escaparHtml = (valor) => String(valor ?? "").replace(/[&<>"']/g, (caracter) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -99,7 +213,7 @@ async function solicitudApi(direccion, opciones = {}) {
     credentials: "same-origin",
     ...opciones,
     headers: {
-      ...(opciones.body ? { "Content-Type": "application/json" } : {}),
+      ...(opciones.body && !(opciones.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
       ...opciones.headers,
     },
   });
@@ -119,7 +233,7 @@ function notificar(mensaje, tipo = "success") {
 }
 
 function paginasPermitidas() {
-  if (estadoAplicacion.usuario.rol === "operador") return ["movimiento"];
+  if (estadoAplicacion.usuario.rol === "operador") return ["movimiento", "automatizar"];
   if (estadoAplicacion.usuario.rol === "gerencia") return ["kardex", "existencias", "ordenes"];
   return Object.keys(rutasPaginas);
 }
@@ -132,16 +246,61 @@ function paginaInicial() {
 function renderizarEncabezado() {
   const paginaActiva = document.body.dataset.page;
   const enlaces = paginasPermitidas().map((pagina) =>
-    `<a class="nav-link ${pagina === paginaActiva ? "activo" : ""}" href="${rutasPaginas[pagina]}">${nombresPaginas[pagina]}</a>`,
+    `<a class="menu-link ${pagina === paginaActiva ? "activo" : ""}" href="${rutasPaginas[pagina]}"
+      ${pagina === paginaActiva ? 'aria-current="page"' : ""}>${nombresPaginas[pagina]}</a>`,
   ).join("");
   $("#app-header").innerHTML = `
-    <a class="brand" href="${rutasPaginas[paginaInicial()]}"><span class="brand-mark small">GBA</span>
-      <span><strong>GBA Alimentos</strong><small>Control de almacén</small></span></a>
-    <nav class="navigation" aria-label="Navegación">${enlaces}</nav>
-    <div class="account"><span class="usuario-badge"><span class="avatar">${escaparHtml(estadoAplicacion.usuario.nombre_visible.slice(0, 1).toUpperCase())}</span>
-      <span><strong>${escaparHtml(estadoAplicacion.usuario.nombre_visible)}</strong><small>${nombreRol(estadoAplicacion.usuario.rol)}</small></span></span>
-      <button id="logout-boton" class="button text-button" type="button">Salir</button></div>`;
+    <a class="brand" href="${rutasPaginas[paginaInicial()]}" aria-label="GBA Alimentos, ir al inicio">
+      <img class="brand-logo" src="/img/gba-alimentos-logo.png" alt="GBA Alimentos"></a>
+    <div class="header-tools">
+      <div class="account">
+      <div class="usuario-badge" title="${escaparHtml(estadoAplicacion.usuario.nombre_visible)} - ${nombreRol(estadoAplicacion.usuario.rol)}">
+        <span class="avatar">${escaparHtml(estadoAplicacion.usuario.nombre_visible.slice(0, 1).toUpperCase())}</span>
+        <span class="usuario-detalle"><strong>${escaparHtml(estadoAplicacion.usuario.nombre_visible)}</strong>
+          <small>${nombreRol(estadoAplicacion.usuario.rol)}</small></span>
+      </div>
+      </div>
+      <button id="menu-toggle" class="menu-toggle" type="button" aria-expanded="false"
+        aria-controls="menu-panel" aria-label="Abrir menú de navegación">
+        <span class="material-symbols-outlined" aria-hidden="true">menu</span>
+      </button>
+    </div>
+    <div id="menu-panel" class="menu-panel" aria-hidden="true" inert>
+      <nav class="menu-navigation" aria-label="Navegación principal">${enlaces}</nav>
+      <div class="menu-divider"></div>
+      <button id="logout-boton" class="menu-logout" type="button">
+        <span class="material-symbols-outlined" aria-hidden="true">logout</span><span>Salir</span>
+      </button>
+    </div>`;
+  const menuToggle = $("#menu-toggle");
+  const menuPanel = $("#menu-panel");
+  const cerrarMenu = () => {
+    $("#app-header").dataset.menuAbierto = "false";
+    menuToggle.setAttribute("aria-expanded", "false");
+    menuToggle.setAttribute("aria-label", "Abrir menú de navegación");
+    menuToggle.querySelector(".material-symbols-outlined").textContent = "menu";
+    menuPanel.setAttribute("aria-hidden", "true");
+    menuPanel.inert = true;
+  };
+  menuToggle.addEventListener("click", () => {
+    const abrir = menuToggle.getAttribute("aria-expanded") !== "true";
+    $("#app-header").dataset.menuAbierto = String(abrir);
+    menuToggle.setAttribute("aria-expanded", String(abrir));
+    menuToggle.setAttribute("aria-label", abrir ? "Cerrar menú de navegación" : "Abrir menú de navegación");
+    menuToggle.querySelector(".material-symbols-outlined").textContent = abrir ? "close" : "menu";
+    menuPanel.setAttribute("aria-hidden", String(!abrir));
+    menuPanel.inert = !abrir;
+    if (abrir) requestAnimationFrame(() => menuPanel.querySelector(".menu-link")?.focus());
+  });
+  $("#app-header").addEventListener("keydown", (evento) => {
+    if (evento.key === "Escape" && menuToggle.getAttribute("aria-expanded") === "true") {
+      cerrarMenu();
+      menuToggle.focus();
+    }
+  });
+  menuPanel.querySelectorAll(".menu-link").forEach((enlace) => enlace.addEventListener("click", cerrarMenu));
   $("#logout-boton").addEventListener("click", async () => {
+    cerrarMenu();
     try {
       await solicitudApi("/api/autenticacion.php", { method: "POST", body: JSON.stringify({ accion: "logout" }) });
       location.href = "/";
@@ -150,6 +309,19 @@ function renderizarEncabezado() {
     }
   });
 }
+
+document.addEventListener("click", (evento) => {
+  const encabezado = $("#app-header");
+  const menuToggle = $("#menu-toggle");
+  const menuPanel = $("#menu-panel");
+  if (!encabezado || !menuToggle || !menuPanel || encabezado.contains(evento.target) || menuPanel.inert) return;
+  encabezado.dataset.menuAbierto = "false";
+  menuToggle.setAttribute("aria-expanded", "false");
+  menuToggle.setAttribute("aria-label", "Abrir menú de navegación");
+  menuToggle.querySelector(".material-symbols-outlined").textContent = "menu";
+  menuPanel.setAttribute("aria-hidden", "true");
+  menuPanel.inert = true;
+});
 
 function formatearCantidad(valor) {
   return new Intl.NumberFormat("es-MX", { maximumFractionDigits: 3 }).format(Number(valor));
@@ -300,14 +472,25 @@ function camposDelMovimiento(tipo) {
   return `${folioTarima}${po}${clienteEmbarque}${producto}${cantidad}${unidad}${origen}${destino}${detectorDestino}${referencia}${motivo}`;
 }
 
-function abrirModalMovimiento(tipo) {
+function etiquetaBotonGuardarMovimiento() {
+  if (document.body.dataset.page !== "automatizar" || !flujoAutomatizacion) {
+    return "Guardar movimiento";
+  }
+  const pasos = definicionesFlujos[flujoAutomatizacion.id].pasos;
+  return flujoAutomatizacion.indice >= pasos.length - 1
+    ? "Guardar y finalizar"
+    : "Guardar y continuar";
+}
+
+function abrirModalMovimiento(tipo, valoresIniciales = {}, descripcionFlujo = "") {
   const definicion = definicionesMovimientos[tipo];
   const formulario = $("#movimiento-form");
   formulario.reset();
   delete formulario.dataset.claveIdempotencia;
   formulario.elements.tipo_movimiento.value = tipo;
+  formulario.querySelector('button[type="submit"]').textContent = etiquetaBotonGuardarMovimiento();
   $("#modal-movimiento-titulo").textContent = etiquetasTipos[tipo];
-  $("#modal-movimiento-descripcion").textContent = definicion.descripcion;
+  $("#modal-movimiento-descripcion").textContent = descripcionFlujo || definicion.descripcion;
   $("#campos-movimiento").innerHTML = camposDelMovimiento(tipo);
   $("#folio-tarima-ayuda").textContent = definicion.folioTarimaAutomatico
     ? "El folio de tarima se generará automáticamente al guardar."
@@ -316,6 +499,10 @@ function abrirModalMovimiento(tipo) {
   $("#error-movimiento").classList.add("hidden");
   $("#error-movimiento").textContent = "";
   formulario.elements.unidad.value = "";
+  Object.entries(valoresIniciales).forEach(([nombre, valor]) => {
+    const campo = formulario.elements.namedItem(nombre);
+    if (campo && valor) campo.value = valor;
+  });
   if (tipo === "embarque") {
     formulario.elements.po_folio.onchange = (evento) => {
       const opcion = evento.currentTarget.selectedOptions[0];
@@ -340,6 +527,125 @@ function abrirModalMovimiento(tipo) {
   $("#modal-movimiento").showModal();
 }
 
+function iniciarFlujo(id) {
+  const definicion = definicionesFlujos[id];
+  if (!definicion) return;
+  flujoAutomatizacion = {
+    id,
+    indice: 0,
+    tarimaActual: "",
+    productoActual: "",
+    ejecuciones: [],
+    completado: false,
+  };
+  renderizarAutomatizar();
+}
+
+function valoresInicialesPaso(paso) {
+  const valores = { ...paso.valoresIniciales };
+  if (paso.usarTarimaAnterior && flujoAutomatizacion.tarimaActual) {
+    valores.tarima = flujoAutomatizacion.tarimaActual;
+  }
+  if (paso.usarProductoAnterior && flujoAutomatizacion.productoActual) {
+    valores.producto_clave = flujoAutomatizacion.productoActual;
+  }
+  return valores;
+}
+
+function registrarPasoFlujo(datos, resultado) {
+  if (document.body.dataset.page !== "automatizar" || !flujoAutomatizacion) return;
+  const definicion = definicionesFlujos[flujoAutomatizacion.id];
+  flujoAutomatizacion.ejecuciones[flujoAutomatizacion.indice] = {
+    tipo: datos.tipo_movimiento,
+    tarima: resultado.tarima,
+    producto: datos.producto_clave,
+  };
+  flujoAutomatizacion.tarimaActual = resultado.tarima;
+  flujoAutomatizacion.productoActual = datos.producto_clave;
+  flujoAutomatizacion.indice += 1;
+  flujoAutomatizacion.completado = flujoAutomatizacion.indice >= definicion.pasos.length;
+}
+
+function renderizarAutomatizar() {
+  const contenedor = $("#automatizar-contenido");
+  if (!flujoAutomatizacion) {
+    contenedor.innerHTML = `
+      <section class="workflow-intro">
+        <p>Selecciona un proceso para registrar sus movimientos en orden.</p>
+        <p class="muted">Cada paso se valida y guarda por separado. Los movimientos ya confirmados permanecen en el Kardex aunque decidas salir del flujo.</p>
+      </section>
+      <div class="workflow-options">
+        ${Object.entries(definicionesFlujos).map(([id, flujo]) => `
+          <article class="card workflow-card">
+            <span class="workflow-mark" aria-hidden="true"><span class="material-symbols-outlined">north_east</span></span>
+            <h2>${escaparHtml(flujo.titulo)}</h2>
+            <p>${escaparHtml(flujo.descripcion)}</p>
+            <div class="workflow-preview">${flujo.pasos.map((paso, indice) => `
+              <span>${indice ? '<span aria-hidden="true">→</span>' : ""}${escaparHtml(etiquetasTipos[paso.tipo])}</span>`).join("")}</div>
+            <button class="button primary" type="button" data-iniciar-flujo="${id}">Iniciar proceso</button>
+          </article>`).join("")}
+      </div>
+      <div class="notice"><strong>¿Un movimiento aislado o un ajuste?</strong> Usa la pantalla Captura para registrar movimientos fuera de estos procesos guiados.</div>`;
+  } else {
+    const definicion = definicionesFlujos[flujoAutomatizacion.id];
+    const porcentaje = Math.round((flujoAutomatizacion.indice / definicion.pasos.length) * 100);
+    const pasos = definicion.pasos.map((paso, indice) => {
+      const estado = indice < flujoAutomatizacion.indice
+        ? "completed"
+        : indice === flujoAutomatizacion.indice && !flujoAutomatizacion.completado
+          ? "current"
+          : "pending";
+      const ejecucion = flujoAutomatizacion.ejecuciones[indice];
+      return `<li class="workflow-step ${estado}">
+        <span class="workflow-step-number">${estado === "completed" ? "✓" : indice + 1}</span>
+        <div class="workflow-step-content">
+          <strong>${escaparHtml(paso.titulo)}</strong>
+          <p>${escaparHtml(paso.descripcion)}</p>
+          ${ejecucion ? `<small>Guardado: ${escaparHtml(ejecucion.tarima)} · ${escaparHtml(ejecucion.producto)}</small>` : ""}
+        </div>
+        ${estado === "current" ? `<button class="button primary" type="button" data-abrir-paso="${indice}">Capturar paso</button>` : ""}
+      </li>`;
+    }).join("");
+    contenedor.innerHTML = `
+      <section class="card workflow-active">
+        <div class="workflow-active-heading">
+          <div><p class="eyebrow">PROCESO GUIADO</p><h2>${escaparHtml(definicion.titulo)}</h2>
+            <p class="muted">${flujoAutomatizacion.completado
+              ? "Todos los pasos del proceso fueron registrados."
+              : `Paso ${flujoAutomatizacion.indice + 1} de ${definicion.pasos.length}. El siguiente se habilita al guardar este movimiento.`}</p></div>
+          <button class="button secondary" type="button" data-elegir-flujo>Elegir otro proceso</button>
+        </div>
+        <div class="workflow-progress" role="progressbar" aria-label="Progreso del proceso" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${porcentaje}">
+          <span style="width: ${porcentaje}%"></span>
+        </div>
+        <ol class="workflow-steps">${pasos}</ol>
+        ${flujoAutomatizacion.completado ? '<p class="workflow-success" role="status">Proceso completado. Los movimientos quedaron registrados en el Kardex.</p>' : ""}
+      </section>`;
+  }
+
+  enlazarModalMovimiento();
+  contenedor.onclick = (evento) => {
+    const iniciar = evento.target.closest("[data-iniciar-flujo]");
+    if (iniciar) {
+      iniciarFlujo(iniciar.dataset.iniciarFlujo);
+      return;
+    }
+    if (evento.target.closest("[data-elegir-flujo]")) {
+      const pasosGuardados = flujoAutomatizacion.ejecuciones.length > 0;
+      if (pasosGuardados && !confirm("Los movimientos ya guardados no se borrarán. ¿Quieres salir de este proceso?")) return;
+      flujoAutomatizacion = null;
+      renderizarAutomatizar();
+      return;
+    }
+    const botonPaso = evento.target.closest("[data-abrir-paso]");
+    if (botonPaso && flujoAutomatizacion && !flujoAutomatizacion.completado) {
+      const definicion = definicionesFlujos[flujoAutomatizacion.id];
+      const paso = definicion.pasos[flujoAutomatizacion.indice];
+      abrirModalMovimiento(paso.tipo, valoresInicialesPaso(paso), paso.descripcion);
+    }
+  };
+}
+
 async function enviarMovimiento(evento) {
   evento.preventDefault();
   const formulario = evento.currentTarget;
@@ -354,9 +660,11 @@ async function enviarMovimiento(evento) {
   if (datos.tipo_movimiento === "detector_metales") datos.almacen_destino = datos.almacen_origen;
   try {
     const resultado = await solicitudApi("/api/movimientos.php", { method: "POST", body: JSON.stringify(datos) });
+    registrarPasoFlujo(datos, resultado);
     formulario.reset();
     delete formulario.dataset.claveIdempotencia;
     $("#modal-movimiento").close();
+    if (document.body.dataset.page === "automatizar") renderizarAutomatizar();
     try {
       await actualizarEstado();
     } catch (error) {
@@ -372,7 +680,7 @@ async function enviarMovimiento(evento) {
     notificar(error.message, "error");
   } finally {
     boton.disabled = false;
-    boton.textContent = "Guardar movimiento";
+    boton.textContent = etiquetaBotonGuardarMovimiento();
   }
 }
 
@@ -660,14 +968,166 @@ async function actualizarEstado() {
   renderizarPagina();
 }
 
+function renderizarCargaDatos() {
+  const formulario = $("#importacion-formulario");
+  const vistaPrevia = $("#importacion-vista-previa");
+  const selectorTipo = $("#importacion-tipo");
+  const radioArchivo = $("#fuente-archivo");
+  const campoArchivo = $("#importacion-archivo");
+  const campoUrl = $("#importacion-url");
+  const botonPrevisualizar = $("#importacion-previsualizar");
+  const botonImportar = $("#importacion-confirmar");
+  const botonDescartar = $("#importacion-descartar");
+  const areaResultado = $("#importacion-resultado");
+
+  const limpiarVistaPrevia = () => {
+    delete formulario.dataset.loteId;
+    vistaPrevia.classList.add("hidden");
+    areaResultado.classList.add("hidden");
+    areaResultado.classList.remove("error");
+  };
+  const actualizarFuente = () => {
+    const usaArchivo = radioArchivo.checked;
+    $("#archivo-campo").classList.toggle("hidden", !usaArchivo);
+    $("#google-campo").classList.toggle("hidden", usaArchivo);
+    campoArchivo.disabled = !usaArchivo;
+    campoArchivo.required = usaArchivo;
+    campoUrl.disabled = usaArchivo;
+    campoUrl.required = !usaArchivo;
+  };
+  const actualizarColumnas = () => {
+    const columnas = COLUMNAS_IMPORTACION[selectorTipo.value];
+    $("#importacion-columnas").innerHTML = `<span>Encabezados de la fila 1: <code>${escaparHtml(columnas.encabezados)}</code></span><span>Obligatorias: <code>${escaparHtml(columnas.obligatorias)}</code></span>`;
+  };
+  const renderizarMuestra = (datos) => {
+    const filas = datos.muestra || [];
+    const columnas = filas.length ? Object.keys(filas[0]).filter((columna) => columna !== "_fila") : [];
+    $("#importacion-cabeceras").innerHTML = `<tr><th>Fila</th>${columnas.map((columna) => `<th>${escaparHtml(columna)}</th>`).join("")}</tr>`;
+    $("#importacion-filas").innerHTML = filas.map((fila) => `<tr>
+      <td>${escaparHtml(fila._fila)}</td>${columnas.map((columna) => `<td>${escaparHtml(fila[columna] ?? "")}</td>`).join("")}
+    </tr>`).join("");
+  };
+
+  actualizarFuente();
+  actualizarColumnas();
+  radioArchivo.addEventListener("change", () => {
+    actualizarFuente();
+    limpiarVistaPrevia();
+  });
+  $("#fuente-google").addEventListener("change", () => {
+    actualizarFuente();
+    limpiarVistaPrevia();
+  });
+  selectorTipo.addEventListener("change", () => {
+    actualizarColumnas();
+    limpiarVistaPrevia();
+  });
+  campoArchivo.addEventListener("change", limpiarVistaPrevia);
+  campoUrl.addEventListener("input", limpiarVistaPrevia);
+
+  botonDescartar.addEventListener("click", async () => {
+    const loteId = formulario.dataset.loteId;
+    if (!loteId) {
+      limpiarVistaPrevia();
+      return;
+    }
+    botonDescartar.disabled = true;
+    try {
+      await solicitudApi("/api/importar.php", {
+        method: "POST",
+        body: JSON.stringify({ accion: "descartar", lote_id: loteId }),
+      });
+      limpiarVistaPrevia();
+      notificar("Vista previa descartada.");
+    } catch (error) {
+      areaResultado.textContent = error.message;
+      areaResultado.classList.add("error");
+      areaResultado.classList.remove("hidden");
+      notificar(error.message, "error");
+    } finally {
+      botonDescartar.disabled = false;
+    }
+  });
+
+  formulario.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    $("#importacion-error").classList.add("hidden");
+    botonPrevisualizar.disabled = true;
+    botonPrevisualizar.textContent = "Validando archivo…";
+    limpiarVistaPrevia();
+    try {
+      const datosFormulario = new FormData(formulario);
+      datosFormulario.set("accion", "previsualizar");
+      const datos = await solicitudApi("/api/importar.php", { method: "POST", body: datosFormulario });
+      formulario.dataset.loteId = datos.lote_id;
+      const errores = datos.errores || [];
+      $("#importacion-resumen").textContent = `${datos.nombre_archivo}: ${datos.total_filas} filas; ${datos.filas_validas} válidas.`;
+      if (errores.length) {
+        const listaErrores = errores.slice(0, 10).map((error) =>
+          `<li>Fila ${escaparHtml(error.fila)}: ${escaparHtml(String(error.mensaje).replace(/^Fila \d+:\s*/, ""))}</li>`,
+        ).join("");
+        const restantes = errores.length > 10 ? `<li>Y ${errores.length - 10} errores más.</li>` : "";
+        $("#importacion-errores").innerHTML = `<strong>Corrige los errores antes de importar:</strong><ul>${listaErrores}${restantes}</ul>`;
+        $("#importacion-errores").classList.remove("hidden");
+      } else {
+        $("#importacion-errores").classList.add("hidden");
+      }
+      renderizarMuestra(datos);
+      botonImportar.disabled = errores.length > 0;
+      vistaPrevia.classList.remove("hidden");
+    } catch (error) {
+      $("#importacion-error").textContent = error.message;
+      $("#importacion-error").classList.remove("hidden");
+    } finally {
+      botonPrevisualizar.disabled = false;
+      botonPrevisualizar.textContent = "Validar y previsualizar";
+    }
+  });
+
+  botonImportar.addEventListener("click", async () => {
+    const loteId = formulario.dataset.loteId;
+    if (!loteId) return;
+    botonImportar.disabled = true;
+    botonImportar.textContent = "Importando…";
+    areaResultado.classList.add("hidden");
+    try {
+      const resultado = await solicitudApi("/api/importar.php", {
+        method: "POST",
+        body: JSON.stringify({ accion: "importar", lote_id: loteId }),
+      });
+      const detalle = `Registros nuevos: ${resultado.importados}; duplicados omitidos: ${resultado.duplicados}.`;
+      if (resultado.completado) {
+        areaResultado.textContent = `Importación completada. ${detalle}`;
+        delete formulario.dataset.loteId;
+        notificar("La carga de datos terminó correctamente.");
+      } else {
+        areaResultado.textContent = `Importación parcial. ${detalle} Se detuvo en la fila ${resultado.fila_error}: ${resultado.error}. Corrige esa fila y vuelve a cargar el archivo; las filas ya procesadas no se duplicarán.`;
+        areaResultado.classList.add("error");
+        notificar(`Importación detenida en la fila ${resultado.fila_error}.`, "error");
+      }
+      areaResultado.classList.remove("hidden");
+    } catch (error) {
+      areaResultado.textContent = error.message;
+      areaResultado.classList.add("error");
+      areaResultado.classList.remove("hidden");
+      notificar(error.message, "error");
+    } finally {
+      botonImportar.textContent = "Importar registros";
+      botonImportar.disabled = !formulario.dataset.loteId;
+    }
+  });
+}
+
 function renderizarPagina() {
   renderizarEncabezado();
   const pagina = document.body.dataset.page;
   if (pagina === "movimiento") renderizarMovimiento();
+  if (pagina === "automatizar") renderizarAutomatizar();
   if (pagina === "kardex") renderizarKardex();
   if (pagina === "existencias") renderizarExistencias();
   if (pagina === "ordenes") renderizarOrdenes();
   if (pagina === "catalogos") renderizarCatalogos();
+  if (pagina === "carga") renderizarCargaDatos();
 }
 
 async function inicializarPagina() {

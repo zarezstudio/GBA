@@ -5,7 +5,8 @@ HTML, JavaScript y SCSS; no requiere Composer ni paquetes de JavaScript.
 
 ## Requisitos
 
-- PHP 8.1 o superior con las extensiones `pdo_mysql` y `session`.
+- PHP 8.1 o superior con `pdo_mysql` y `session`. La carga Excel/CSV también
+  requiere `zip` y `dom` para leer archivos `.xlsx`, y `curl` para hojas públicas.
 - MySQL 8.0.16 o superior (para aplicar los `CHECK` del esquema).
 - Apache con `mod_rewrite` y `AllowOverride All`, o el servidor local de PHP.
 - Sass (solo para recompilar SCSS; el CSS listo para navegador está en `css/`).
@@ -18,10 +19,9 @@ HTML, JavaScript y SCSS; no requiere Composer ni paquetes de JavaScript.
    CREATE DATABASE kardex_gba CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    ```
 
-   Por ejemplo, guarda el SQL como `create-db.sql` y ejecútalo con
-   `mysql -u root -p < create-db.sql`.
-   Si ejecutas `database/schema.sql` manualmente, ejecuta el archivo completo
-   desde el inicio: selecciona explícitamente `kardex_gba` antes de crear tablas.
+   Este paso aplica cuando instalarás el esquema y los datos mediante el seed.
+   Para la instalación integral del paso 3, el archivo SQL crea y selecciona la
+   base de datos automáticamente.
 2. Copia `.env.example` a `.env` y configura ahí el host, puerto, base de datos,
    usuario y contraseña MySQL. No pongas contraseñas reales en Git.
 3. Crea el esquema, los usuarios demo y los movimientos:
@@ -32,6 +32,16 @@ HTML, JavaScript y SCSS; no requiere Composer ni paquetes de JavaScript.
 
    El script se puede ejecutar otra vez: no duplica el catálogo, los usuarios ni
    los movimientos de ejemplo.
+   Como alternativa, puedes instalar el esquema y los datos de demostración en
+   una sola importación sobre una base nueva:
+
+   ```bash
+   mysql -u root -p < database/kardex_gba_completo.sql
+   ```
+
+   Ese archivo incluye tablas, `CHECK`, claves foráneas, datos y protección de
+   movimientos inmutables. No lo ejecutes sobre una base con datos existentes
+   ni junto con el seed normal.
 4. Inicia el servidor de desarrollo desde la raíz del proyecto:
 
    ```bash
@@ -52,8 +62,8 @@ una contraseña fuerte fuera del repositorio.
 
 | Rol | Usuario | Contraseña | Permisos |
 |---|---|---|---|
-| Operador | `operador` | `operador123` | Capturar movimientos; no consulta Kardex ni reportes |
-| Supervisor | `supervisor` | `supervisor123` | Capturar, hacer ajustes justificados, administrar catálogos y POs |
+| Operador | `operador` | `operador123` | Capturar movimientos y seguir procesos guiados; no consulta Kardex ni reportes |
+| Supervisor | `supervisor` | `supervisor123` | Capturar, seguir procesos, hacer ajustes justificados y administrar catálogos y POs |
 | Gerencia | `gerencia` | `gerencia123` | Consultar Kardex, órdenes no canceladas y existencias; exportar |
 
 Las contraseñas se guardan usando `password_hash()`. Cambia o elimina las cuentas
@@ -84,9 +94,52 @@ de existencias. Los movimientos guardan `fecha_movimiento` (fecha/hora operativa
 inicio o término de producción y queda vacío para la entrada de maquila IQF. El
 detector registra cantidad revisada sin modificar el saldo. Las POs se conservan
 al cancelarse; las canceladas no se ofrecen a operadores ni se muestran a gerencia.
+Al elegir una PO para un embarque, producto, unidad y saldo pendiente se completan
+automáticamente; solo se captura la tarima y el almacén de origen. Se embarca el
+saldo pendiente completo y el servidor lo valida bajo bloqueo de la PO. La fecha
+y hora se generan en el servidor al guardar, no se capturan manualmente.
 Las tarimas nuevas y las órdenes reciben automáticamente folios consecutivos
 `T-###` y `PO-###`; una secuencia transaccional evita colisiones y reutilizar folios.
 Las horas se guardan en la zona de Jacona (`America/Mexico_City`, UTC-6).
+
+La página **Automatizar** guía cuatro secuencias frecuentes: recepción a
+producción, maquila IQF a producción, Semi PT a producto terminado y revisión
+de metales con traspaso a congelado externo. Cada paso se confirma y registra
+individualmente antes de habilitar el siguiente; los folios y datos aplicables
+se continúan automáticamente. Un paso ya guardado no se revierte al salir del
+proceso. Los movimientos aislados y ajustes se registran desde Captura.
+
+## Carga de datos
+
+La sección **Carga de datos** está disponible para el Supervisor. Acepta
+archivos `.csv` y `.xlsx` (primera hoja), o un enlace HTTPS de Google Sheets
+con acceso público. No requiere credenciales Google ni permite `.xls`. Cada
+lote se limita a 5 MB y 500 filas; se muestra una previsualización antes de
+confirmar y las previsualizaciones vencen después de 30 minutos.
+
+Encabezados admitidos (los campos entre paréntesis son opcionales):
+
+- Productos: `clave, descripcion, corte, medida, azucar, presentacion, unidad`;
+  obligatorios: `clave, descripcion, presentacion, unidad`.
+- Almacenes: `nombre, descripcion`; obligatorio: `nombre`.
+- Órdenes de compra: `cliente, producto_clave, cantidad`.
+- Movimientos: `tipo_movimiento, producto_clave, cantidad` y los campos que
+  requiera cada tipo, como `tarima`, `unidad`, `almacen_origen`,
+  `almacen_destino`, `referencia`, `po_folio` y `motivo`.
+
+Los encabezados no distinguen mayúsculas de minúsculas; se pueden dejar notas
+como `(obligatoria: nombre)` al final de un encabezado y el importador las
+retira. Los nombres de las columnas deben ser los indicados, no incluyas las
+notas de obligatoriedad como parte del nombre. Los registros estáticos se
+importan dentro de una transacción y se revierten si alguna fila falla. Los
+movimientos pasan por las mismas validaciones de saldo, orden de compra y
+trazabilidad de una captura normal; se procesan en orden y se detienen ante el
+primer error de negocio, informando cuántos ya se aplicaron para permitir un
+reintento seguro. `tipo_movimiento` debe ser uno de estos valores exactos:
+`recepcion`, `maquila_iqf`, `salida_produccion`, `entrada_produccion`,
+`traspaso`, `embarque`, `detector_metales`, `ajuste_entrada` o `ajuste_salida`.
+Los nombres de almacén deben coincidir con el catálogo; los ajustes requieren
+`motivo`, y los embarques necesitan una PO abierta en `po_folio`.
 
 ## Base de datos
 
@@ -100,7 +153,8 @@ Las horas se guardan en la zona de Jacona (`America/Mexico_City`, UTC-6).
   saldos antes/después.
 
 Las existencias se modifican y el movimiento se registra en una misma
-transacción InnoDB. Los `CHECK` en [schema.sql](./database/schema.sql) validan
+transacción InnoDB. Los `CHECK` en
+[kardex_gba_completo.sql](./database/kardex_gba_completo.sql) validan
 cantidades, almacenes de origen/destino, saldos, PO, referencia y horas de
 producción. Unicidad de la idempotency key y los triggers que instala el seed
 protegen el historial contra duplicados, cambios y borrados.
@@ -111,9 +165,10 @@ protegen el historial contra duplicados, cambios y borrados.
 api/                 Endpoints PHP, configuración y scripts de datos
 api/config/          PDO, sesión y utilidades compartidas
 api/scripts/         Datos iniciales y demo
-database/schema.sql  Esquema MySQL
+database/kardex_gba_completo.sql Esquema y datos demo MySQL
 index.html           Login; único archivo index del proyecto
 captura/panel.html    Captura optimizada para móvil
+automatizar/automatizar.html Procesos guiados de movimientos encadenados
 kardex/historial.html Historial y filtros
 existencias/reporte.html Saldos y exportación para Excel (CSV UTF-8)
 ordenes/ordenes.html  POs
@@ -121,6 +176,7 @@ catalogos/catalogos.html Productos, almacenes y usuarios
 js/app.js            Interacciones y consumo de API
 scss/                Variables, mixins y fuente de estilos
 css/main.css         CSS listo para navegador
+img/                 Logo oficial y recursos gráficos
 ```
 
 `router.php` atiende localmente las rutas opacas y `.htaccess` configura la

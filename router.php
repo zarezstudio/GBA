@@ -3,10 +3,12 @@ declare(strict_types=1);
 
 $rutas = [
     '6551941d943562b51e9b78c2c7d5ed9a' => __DIR__ . '/captura/panel.html',
+    '4bd4a8f0566d4cb699c5681b89a740d2' => __DIR__ . '/automatizar/automatizar.html',
     'bf0881e6371756482a53129d67c44bf0' => __DIR__ . '/kardex/historial.html',
     '994a9dc9d43433153fb6cfab9cc452de' => __DIR__ . '/existencias/reporte.html',
     'bb7e9c485827654233470f0f7af954d4' => __DIR__ . '/ordenes/ordenes.html',
     'decc25d702fdd38935be0f9b1412e581' => __DIR__ . '/catalogos/catalogos.html',
+    'c6de3ec324aa4186b249e9679f195fe0' => __DIR__ . '/importacion/importacion.html',
 ];
 
 $rutaSolicitud = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
@@ -35,8 +37,9 @@ $rutasApiPermitidas = [
     'api/movimientos.php',
     'api/ordenes.php',
     'api/existencias.php',
+    'api/importar.php',
 ];
-$recursosPermitidos = ['css/main.css', 'js/app.js'];
+$recursosPermitidos = ['css/main.css', 'js/app.js', 'img/gba-alimentos-logo.png'];
 
 if ($rutaSolicitud === '/') {
     return false;

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Automatizar movimientos | GBA Alimentos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/main.css">
+  <script src="/js/app.js" defer></script>
+</head>
+<body class="app-page" data-page="automatizar">
+  <header id="app-header" class="topbar"></header>
+  <main class="main-content">
+    <div id="toast" class="toast hidden" role="status"></div>
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">PROCESOS DE ALMACÉN</p>
+        <h1>Automatizar movimientos</h1>
+        <p class="muted">Sigue un proceso paso a paso. Cada movimiento conserva las reglas y validaciones del Kardex.</p>
+      </div>
+    </div>
+    <div id="automatizar-contenido"></div>
+    <dialog id="modal-movimiento" class="movement-dialog" aria-labelledby="modal-movimiento-titulo">
+      <div class="movement-dialog-header">
+        <div>
+          <p class="eyebrow">PASO DEL PROCESO</p>
+          <h2 id="modal-movimiento-titulo"></h2>
+          <p id="modal-movimiento-descripcion" class="muted"></p>
+        </div>
+        <button id="cerrar-modal-movimiento" class="button text-button" type="button" aria-label="Cerrar formulario">Cerrar</button>
+      </div>
+      <form id="movimiento-form" class="form-card">
+        <input type="hidden" name="tipo_movimiento">
+        <p id="folio-tarima-ayuda" class="folio-note hidden"></p>
+        <p class="folio-note">La fecha y hora del movimiento se asignan automáticamente al guardar.</p>
+        <div id="campos-movimiento" class="form-grid"></div>
+        <p id="error-movimiento" class="message error hidden" role="alert"></p>
+        <div class="form-footer movement-form-footer">
+          <button id="cancelar-modal-movimiento" class="button secondary" type="button">Cancelar</button>
+          <button class="button primary" type="submit">Guardar y continuar</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>
