@@ -7,6 +7,7 @@ const estadoAplicacion = {
 };
 
 let flujoAutomatizacion = null;
+let lineasAutomatizacion = [];
 
 const rutasPaginas = {
   movimiento: "/app/6551941d943562b51e9b78c2c7d5ed9a",
@@ -64,6 +65,7 @@ function etapasPermitidasMovimiento(tipo, almacen) {
 }
 
 const REGISTROS_POR_PAGINA = 5;
+const CLAVE_PREFERENCIA_AYUDA = "gba-ocultar-textos-ayuda";
 const COLUMNAS_IMPORTACION = {
   productos: {
     encabezados: "clave, descripcion, corte, medida, azucar, presentacion, unidad",
@@ -279,6 +281,7 @@ function paginaInicial() {
 
 function renderizarEncabezado() {
   const paginaActiva = document.body.dataset.page;
+  const ocultarAyudas = document.body.classList.contains("ocultar-ayudas");
   const enlaces = paginasPermitidas().map((pagina) =>
     `<a class="menu-link ${pagina === paginaActiva ? "activo" : ""}" href="${rutasPaginas[pagina]}"
       ${pagina === paginaActiva ? 'aria-current="page"' : ""}>${nombresPaginas[pagina]}</a>`,
@@ -301,6 +304,11 @@ function renderizarEncabezado() {
     </div>
     <div id="menu-panel" class="menu-panel" aria-hidden="true" inert>
       <nav class="menu-navigation" aria-label="Navegación principal">${enlaces}</nav>
+      <div class="menu-divider"></div>
+      <button id="toggle-textos-ayuda" class="menu-preference" type="button" aria-pressed="${ocultarAyudas}">
+        <span class="material-symbols-outlined" aria-hidden="true">${ocultarAyudas ? "visibility" : "visibility_off"}</span>
+        <span>${ocultarAyudas ? "Mostrar textos de ayuda" : "Ocultar textos de ayuda"}</span>
+      </button>
       <div class="menu-divider"></div>
       <button id="logout-boton" class="menu-logout" type="button">
         <span class="material-symbols-outlined" aria-hidden="true">logout</span><span>Salir</span>
@@ -333,6 +341,15 @@ function renderizarEncabezado() {
     }
   });
   menuPanel.querySelectorAll(".menu-link").forEach((enlace) => enlace.addEventListener("click", cerrarMenu));
+  $("#toggle-textos-ayuda").addEventListener("click", () => {
+    const ocultar = !document.body.classList.contains("ocultar-ayudas");
+    document.body.classList.toggle("ocultar-ayudas", ocultar);
+    localStorage.setItem(CLAVE_PREFERENCIA_AYUDA, String(ocultar));
+    const boton = $("#toggle-textos-ayuda");
+    boton.setAttribute("aria-pressed", String(ocultar));
+    boton.querySelector(".material-symbols-outlined").textContent = ocultar ? "visibility" : "visibility_off";
+    boton.lastElementChild.textContent = ocultar ? "Mostrar textos de ayuda" : "Ocultar textos de ayuda";
+  });
   $("#logout-boton").addEventListener("click", async () => {
     cerrarMenu();
     try {
@@ -459,7 +476,7 @@ function renderizarMovimiento() {
     <button class="movement-option" type="button" data-tipo-movimiento="${tipo}">
       <span class="movement-option-mark" aria-hidden="true">${indice + 1}</span>
       <strong>${etiquetasTipos[tipo]}</strong>
-      <span>${definicionesMovimientos[tipo].descripcion}</span>
+      <span class="texto-ayuda">${definicionesMovimientos[tipo].descripcion}</span>
       <span class="movement-option-action">Abrir formulario <span aria-hidden="true">→</span></span>
     </button>`).join("");
   listaTipos.querySelectorAll("[data-tipo-movimiento]").forEach((boton) => {
@@ -486,7 +503,7 @@ function campoTarimaDisponible(valorInicial = "") {
   return `<label>Tarima en almacén<select name="tarima" required data-tarima-inicial="${escaparHtml(valorInicial)}">
       <option value="">Selecciona almacén para cargar tarimas</option>
     </select></label>
-    <p id="tarima-existencia" class="movement-stock-hint span-2" role="status">El producto y la existencia se cargarán desde el inventario.</p>`;
+    <p id="tarima-existencia" class="movement-stock-hint texto-ayuda span-2" role="status">El producto y la existencia se cargarán desde el inventario.</p>`;
 }
 
 function campoProcesoProduccion() {
@@ -495,7 +512,7 @@ function campoProcesoProduccion() {
         <option value="">Cargando salidas pendientes…</option>
       </select>
     </label>
-    <p id="produccion-cantidad-ayuda" class="movement-stock-hint span-2" role="status">El resultado debe corresponder a una salida a producción pendiente.</p>`;
+    <p id="produccion-cantidad-ayuda" class="movement-stock-hint texto-ayuda span-2" role="status">El resultado debe corresponder a una salida a producción pendiente.</p>`;
 }
 
 function camposDiferenciaProduccion() {
@@ -874,10 +891,31 @@ function abrirModalMovimiento(tipo, valoresIniciales = {}, descripcionFlujo = ""
   $("#modal-movimiento").showModal();
 }
 
-function iniciarFlujo(id) {
-  const definicion = definicionesFlujos[id];
-  if (!definicion) return;
+function flujoDesdeLinea(linea) {
+  if (!definicionesFlujos[linea.flujo_id]) {
+    throw new Error("La línea guardada hace referencia a un proceso desconocido.");
+  }
+  return {
+    lineaId: Number(linea.id),
+    id: linea.flujo_id,
+    indice: Number(linea.paso_actual),
+    tarimaActual: linea.tarima_actual || "",
+    productoActual: linea.producto_actual || "",
+    procesoProduccionId: linea.proceso_produccion_id ? String(linea.proceso_produccion_id) : "",
+    caminoActual: "",
+    ejecuciones: Array.isArray(linea.ejecuciones) ? linea.ejecuciones : [],
+    completado: linea.estado === "Completada",
+  };
+}
+
+async function cargarLineasAutomatizacion() {
+  lineasAutomatizacion = await solicitudApi("/api/lineas.php");
+}
+
+async function iniciarFlujo(id) {
+  if (!definicionesFlujos[id]) throw new Error("El proceso guiado no es válido.");
   flujoAutomatizacion = {
+    lineaId: null,
     id,
     indice: 0,
     tarimaActual: "",
@@ -887,6 +925,35 @@ function iniciarFlujo(id) {
     ejecuciones: [],
     completado: false,
   };
+  renderizarAutomatizar();
+}
+
+async function retomarLinea(lineaId) {
+  const linea = await solicitudApi("/api/lineas.php", {
+    method: "POST",
+    body: JSON.stringify({ accion: "retomar", linea_id: lineaId }),
+  });
+  flujoAutomatizacion = flujoDesdeLinea(linea);
+  lineasAutomatizacion = lineasAutomatizacion.filter((elemento) => Number(elemento.id) !== Number(lineaId));
+  renderizarAutomatizar();
+}
+
+async function pausarFlujo() {
+  if (!flujoAutomatizacion) return;
+  if (!flujoAutomatizacion.lineaId) {
+    flujoAutomatizacion = null;
+    renderizarAutomatizar();
+    return;
+  }
+  const linea = await solicitudApi("/api/lineas.php", {
+    method: "POST",
+    body: JSON.stringify({ accion: "pausar", linea_id: flujoAutomatizacion.lineaId }),
+  });
+  flujoAutomatizacion = null;
+  lineasAutomatizacion = [
+    linea,
+    ...lineasAutomatizacion.filter((elemento) => Number(elemento.id) !== Number(linea.id)),
+  ];
   renderizarAutomatizar();
 }
 
@@ -904,25 +971,12 @@ function valoresInicialesPaso(paso) {
   return valores;
 }
 
-function registrarPasoFlujo(datos, resultado) {
+function registrarPasoFlujo(resultado) {
   if (document.body.dataset.page !== "automatizar" || !flujoAutomatizacion) return;
-  const definicion = definicionesFlujos[flujoAutomatizacion.id];
-  flujoAutomatizacion.ejecuciones[flujoAutomatizacion.indice] = {
-    tipo: datos.tipo_movimiento,
-    tarima: resultado.tarima,
-    producto: datos.producto_clave,
-    camino: flujoAutomatizacion.caminoActual,
-  };
-  flujoAutomatizacion.tarimaActual = resultado.tarima;
-  flujoAutomatizacion.productoActual = datos.producto_clave;
-  if (datos.tipo_movimiento === "salida_produccion") {
-    flujoAutomatizacion.procesoProduccionId = String(resultado.proceso_id || "");
-  } else if (datos.tipo_movimiento === "entrada_produccion") {
-    flujoAutomatizacion.procesoProduccionId = "";
+  if (!resultado.linea) {
+    throw new Error("El movimiento quedó guardado, pero falta la confirmación del avance de la línea. Vuelve a enviarlo para sincronizarlo.");
   }
-  flujoAutomatizacion.caminoActual = "";
-  flujoAutomatizacion.indice += 1;
-  flujoAutomatizacion.completado = flujoAutomatizacion.indice >= definicion.pasos.length;
+  flujoAutomatizacion = flujoDesdeLinea(resultado.linea);
 }
 
 function renderizarAutomatizar() {
@@ -930,25 +984,62 @@ function renderizarAutomatizar() {
   if (!flujoAutomatizacion) {
     contenedor.innerHTML = `
       <section class="workflow-intro">
-        <p>Selecciona un proceso para registrar sus movimientos en orden.</p>
-        <p class="muted">Cada paso se valida y guarda por separado. Los movimientos ya confirmados permanecen en el Kardex aunque decidas salir del flujo.</p>
-        <p><strong>Paso 3, ¿qué camino elegir?</strong></p>
-        <p class="muted"><strong>Camino A:</strong> el lote queda como FDES en Semi PT, todavía no está terminado ni se puede embarcar. Más adelante, inicia «Camino A · Terminar Semi PT» para procesarlo y registrar el producto final.</p>
-        <p class="muted"><strong>Camino B:</strong> el lote ya queda como un producto terminado (por ejemplo FC12N o FREN) en Congelado interno. Luego debe pasar detector de metales y traspasarse a Congelado externo antes de embarcarse.</p>
-        <p class="muted"><strong>Recepción</strong> es solo para FRESCA recién llegada del campo. Si llega fruta ya congelada de maquila, usa «Maquila IQF»; no uses Recepción ni registres FRESCA como producto terminado.</p>
+        <p class="texto-ayuda">Selecciona un proceso para registrar sus movimientos en orden.</p>
+        <p class="muted texto-ayuda">El proceso no se guarda como línea pendiente en el paso 1. Al guardar ese movimiento, se conserva desde el paso 2 con su tarima para que puedas cambiar de línea y retomarlo.</p>
+        <details class="workflow-help-group texto-ayuda" open>
+          <summary><strong>Paso 3, ¿qué camino elegir?</strong></summary>
+          <div class="workflow-help-options">
+            <details class="workflow-help-item" open>
+              <summary><strong>Camino A</strong></summary>
+              <p class="muted">El lote queda como FDES en Semi PT, todavía no está terminado ni se puede embarcar. Más adelante, inicia «Camino A · Terminar Semi PT» para procesarlo y registrar el producto final.</p>
+            </details>
+            <details class="workflow-help-item" open>
+              <summary><strong>Camino B</strong></summary>
+              <p class="muted">El lote ya queda como un producto terminado (por ejemplo FC12N o FREN) en Congelado interno. Luego debe pasar detector de metales y traspasarse a Congelado externo antes de embarcarse.</p>
+            </details>
+            <details class="workflow-help-item" open>
+              <summary><strong>Recepción</strong></summary>
+              <p class="muted">Es solo para FRESCA recién llegada del campo. Si llega fruta ya congelada de maquila, usa «Maquila IQF»; no uses Recepción ni registres FRESCA como producto terminado.</p>
+            </details>
+          </div>
+        </details>
+      </section>
+      <section class="card workflow-lines" aria-labelledby="workflow-lines-title">
+        <div class="workflow-lines-heading">
+          <div><h2 id="workflow-lines-title">Líneas en proceso o en pausa</h2>
+            <p class="muted texto-ayuda">Puedes retomar una línea pendiente o empezar otra. El avance es privado para tu usuario.</p></div>
+        </div>
+        ${lineasAutomatizacion.length
+          ? `<ul class="workflow-line-list">${lineasAutomatizacion.map((linea) => {
+            const definicion = definicionesFlujos[linea.flujo_id];
+            const paso = definicion?.pasos[Number(linea.paso_actual)];
+            const tituloPaso = paso
+              ? (paso.opciones ? paso.titulo : etiquetasTipos[paso.tipo])
+              : "Lista para iniciar";
+            return `<li class="workflow-line">
+              <div class="workflow-line-details">
+                <div><strong>${escaparHtml(definicion?.titulo || linea.flujo_id)}</strong>
+                  <span class="workflow-line-state ${linea.estado === "En pausa" ? "paused" : ""}">${escaparHtml(linea.estado)}</span></div>
+                <small>Paso ${Number(linea.paso_actual) + 1} de ${definicion?.pasos.length || "—"} · ${escaparHtml(tituloPaso)}
+                  ${linea.tarima_actual ? ` · ${escaparHtml(linea.tarima_actual)}${linea.producto_actual ? ` · ${escaparHtml(linea.producto_actual)}` : ""}${linea.proceso_produccion_id ? " · En producción" : ""}` : ""}</small>
+              </div>
+              <button class="button secondary" type="button" data-retomar-linea="${Number(linea.id)}">Retomar línea</button>
+            </li>`;
+          }).join("")}</ul>`
+            : '<p class="workflow-lines-empty texto-ayuda">Aparecerá aquí después de guardar el primer movimiento, cuando el proceso avance al paso 2.</p>'}
       </section>
       <div class="workflow-options">
         ${Object.entries(definicionesFlujos).map(([id, flujo]) => `
           <article class="card workflow-card">
             <span class="workflow-mark" aria-hidden="true"><span class="material-symbols-outlined">north_east</span></span>
             <h2>${escaparHtml(flujo.titulo)}</h2>
-            <p>${escaparHtml(flujo.descripcion)}</p>
+            <p class="texto-ayuda">${escaparHtml(flujo.descripcion)}</p>
             <div class="workflow-preview">${flujo.pasos.map((paso, indice) => `
                   <span>${indice ? '<span aria-hidden="true">→</span>' : ""}${escaparHtml(paso.opciones ? paso.titulo : etiquetasTipos[paso.tipo])}</span>`).join("")}</div>
             <button class="button primary" type="button" data-iniciar-flujo="${id}">Iniciar proceso</button>
           </article>`).join("")}
       </div>
-      <div class="notice"><strong>¿Un movimiento aislado o un ajuste?</strong> Usa la pantalla Captura para registrar movimientos fuera de estos procesos guiados.</div>`;
+      <div class="notice texto-ayuda"><strong>¿Un movimiento aislado o un ajuste?</strong> Usa la pantalla Captura para registrar movimientos fuera de estos procesos guiados.</div>`;
   } else {
     const definicion = definicionesFlujos[flujoAutomatizacion.id];
     const porcentaje = Math.round((flujoAutomatizacion.indice / definicion.pasos.length) * 100);
@@ -965,14 +1056,14 @@ function renderizarAutomatizar() {
           ? `<div class="workflow-path-options">${paso.opciones.map((opcion) => `
               <button class="workflow-path-option" type="button" data-elegir-camino="${opcion.id}">
                 <strong>${escaparHtml(opcion.titulo)}</strong>
-                <span>${escaparHtml(opcion.descripcion)}</span>
+                <span class="texto-ayuda">${escaparHtml(opcion.descripcion)}</span>
               </button>`).join("")}</div>`
           : `<button class="button primary" type="button" data-abrir-paso="${indice}">Capturar paso</button>`;
       return `<li class="workflow-step ${estado}">
         <span class="workflow-step-number">${estado === "completed" ? "✓" : indice + 1}</span>
         <div class="workflow-step-content">
           <strong>${escaparHtml(paso.titulo)}</strong>
-          <p>${escaparHtml(paso.descripcion)}</p>
+          <p class="texto-ayuda">${escaparHtml(paso.descripcion)}</p>
           ${ejecucion ? `<small>Guardado: ${escaparHtml(ejecucion.tarima)} · ${escaparHtml(ejecucion.producto)}${ejecucion.camino ? ` · ${escaparHtml(ejecucion.camino)}` : ""}</small>` : ""}
         </div>
         ${accionesPaso}
@@ -984,29 +1075,60 @@ function renderizarAutomatizar() {
           <div><p class="eyebrow">PROCESO GUIADO</p><h2>${escaparHtml(definicion.titulo)}</h2>
             <p class="muted">${flujoAutomatizacion.completado
               ? "Todos los pasos del proceso fueron registrados."
+            : flujoAutomatizacion.indice === 0 && !flujoAutomatizacion.lineaId
+              ? "Paso 1. No se guarda como línea pendiente hasta confirmar este movimiento."
               : `Paso ${flujoAutomatizacion.indice + 1} de ${definicion.pasos.length}. El siguiente se habilita al guardar este movimiento.`}</p></div>
-          <button class="button secondary" type="button" data-elegir-flujo>Elegir otro proceso</button>
+          <button class="button secondary" type="button" data-elegir-flujo>${flujoAutomatizacion.completado
+          ? "Volver a líneas"
+          : flujoAutomatizacion.lineaId ? "Pausar y elegir otra línea" : "Salir sin guardar"}</button>
         </div>
         <div class="workflow-progress" role="progressbar" aria-label="Progreso del proceso" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${porcentaje}">
           <span style="width: ${porcentaje}%"></span>
         </div>
+        ${flujoAutomatizacion.tarimaActual
+          ? `<p class="workflow-line-in-progress"><strong>${flujoAutomatizacion.procesoProduccionId ? "Tarima en producción" : "Tarima asociada"}:</strong>
+              ${escaparHtml(flujoAutomatizacion.tarimaActual)} · ${escaparHtml(flujoAutomatizacion.productoActual)}
+            </p>`
+          : ""}
         <ol class="workflow-steps">${pasos}</ol>
         ${flujoAutomatizacion.completado ? '<p class="workflow-success" role="status">Proceso completado. Los movimientos quedaron registrados en el Kardex.</p>' : ""}
       </section>`;
   }
 
   enlazarModalMovimiento();
-  contenedor.onclick = (evento) => {
+  contenedor.onclick = async (evento) => {
     const iniciar = evento.target.closest("[data-iniciar-flujo]");
     if (iniciar) {
-      iniciarFlujo(iniciar.dataset.iniciarFlujo);
+      iniciar.disabled = true;
+      try {
+        await iniciarFlujo(iniciar.dataset.iniciarFlujo);
+      } catch (error) {
+        iniciar.disabled = false;
+        notificar(error.message, "error");
+      }
       return;
     }
     if (evento.target.closest("[data-elegir-flujo]")) {
-      const pasosGuardados = flujoAutomatizacion.ejecuciones.length > 0;
-      if (pasosGuardados && !confirm("Los movimientos ya guardados no se borrarán. ¿Quieres salir de este proceso?")) return;
-      flujoAutomatizacion = null;
-      renderizarAutomatizar();
+      const boton = evento.target.closest("[data-elegir-flujo]");
+      if (flujoAutomatizacion.completado) {
+        flujoAutomatizacion = null;
+        renderizarAutomatizar();
+        return;
+      }
+      boton.disabled = true;
+      pausarFlujo().catch((error) => {
+        boton.disabled = false;
+        notificar(error.message, "error");
+      });
+      return;
+    }
+    const botonRetomar = evento.target.closest("[data-retomar-linea]");
+    if (botonRetomar) {
+      botonRetomar.disabled = true;
+      retomarLinea(botonRetomar.dataset.retomarLinea).catch((error) => {
+        botonRetomar.disabled = false;
+        notificar(error.message, "error");
+      });
       return;
     }
     const botonPaso = evento.target.closest("[data-abrir-paso]");
@@ -1044,9 +1166,18 @@ async function enviarMovimiento(evento) {
   const datos = Object.fromEntries(new FormData(formulario).entries());
   datos.clave_idempotencia = formulario.dataset.claveIdempotencia;
   if (datos.tipo_movimiento === "detector_metales") datos.almacen_destino = datos.almacen_origen;
+  if (document.body.dataset.page === "automatizar" && flujoAutomatizacion) {
+    if (flujoAutomatizacion.lineaId) {
+      datos.linea_automatizacion_id = flujoAutomatizacion.lineaId;
+    } else {
+      datos.flujo_automatizacion_id = flujoAutomatizacion.id;
+    }
+    datos.paso_automatizacion = flujoAutomatizacion.indice;
+    datos.camino_automatizacion = flujoAutomatizacion.caminoActual;
+  }
   try {
     const resultado = await solicitudApi("/api/movimientos.php", { method: "POST", body: JSON.stringify(datos) });
-    registrarPasoFlujo(datos, resultado);
+    registrarPasoFlujo(resultado);
     formulario.reset();
     delete formulario.dataset.claveIdempotencia;
     $("#modal-movimiento").close();
@@ -1561,7 +1692,12 @@ async function inicializarPagina() {
     location.href = rutasPaginas[paginaInicial()];
     return;
   }
+  document.body.classList.toggle(
+    "ocultar-ayudas",
+    localStorage.getItem(CLAVE_PREFERENCIA_AYUDA) === "true",
+  );
   Object.assign(estadoAplicacion, await solicitudApi("/api/inicializar.php"));
+  if (pagina === "automatizar") await cargarLineasAutomatizacion();
   renderizarPagina();
 }
 

@@ -86,6 +86,8 @@ Para vincular cantidades de entrada y salida de producción, aplica también
 `database/migrations/003_production_quantity_trace.sql`.
 La migración no empareja retroactivamente movimientos históricos: solo las
 salidas a producción nuevas quedan disponibles para asociar con una entrada.
+Para guardar, pausar y retomar líneas de Automatizar por usuario, aplica
+`database/migrations/004_automation_lines.sql` después de la migración 003.
 
 ## Datos de ejemplo y reglas implementadas
 
@@ -149,7 +151,18 @@ de proceso hasta que salga a producción. Cada paso se confirma y registra
 individualmente antes de habilitar el siguiente; un paso ya guardado no se
 revierte al salir del proceso. Captura aplica las mismas restricciones para que
 no se pueda registrar FRESCA como producto terminado ni usar recepción para
-producto congelado.
+producto congelado. Automatizar conserva las líneas en proceso o pausa en la
+base de datos por usuario solo después de confirmar el primer movimiento y
+avanzar al paso 2. Así, iniciar o abandonar el paso 1 no crea líneas vacías.
+Desde el paso 2 se conserva la tarima y el producto para retomarlos desde
+cualquier dispositivo con la misma cuenta; cuando se registra la salida a
+producción, la línea también indica que esa tarima está en producción. Pausar una
+línea no borra los movimientos ya guardados.
+En el menú de navegación se puede ocultar o mostrar el texto de ayuda opcional
+en todas las pantallas; la preferencia se recuerda en el navegador. Las alertas
+importantes de operación se mantienen visibles. En Automatizar, las etiquetas
+destacadas de Camino A, Camino B y Recepción también permiten plegar o desplegar
+su explicación con un clic.
 
 ## Carga de datos
 
@@ -194,6 +207,9 @@ unidad y cantidad no coinciden con la salida vinculada, se debe indicar
 - `secuencias_folios`: consecutivos bloqueados durante la transacción para asignar tarimas y POs.
 - `ordenes_compra`: cliente, producto, cantidad y estado.
 - `existencias`: saldo actual por tarima, producto y almacén.
+- `procesos_produccion`: vínculo entre cada salida y entrada de producción.
+- `lineas_automatizacion`: avance de procesos guiados, privado por usuario y
+  retomable desde otro dispositivo.
 - `movimientos`: historial inmutable, clave de idempotencia, fechas, responsable y
   saldos antes/después.
 

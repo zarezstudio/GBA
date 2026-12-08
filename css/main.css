@@ -17,6 +17,7 @@
 body { background: var(--paper); color: var(--ink); margin: 0; }
 button, input, select, textarea { font: inherit; }
 .hidden { display: none !important; }
+.app-page.ocultar-ayudas .texto-ayuda { display: none !important; }
 .muted { color: var(--muted); line-height: 1.55; }
 .eyebrow { color: var(--leaf); font-size: .68rem; font-weight: 750; letter-spacing: .14em; margin: 0 0 .6rem; }
 h1, h2, h3, p { margin-top: 0; }
@@ -105,7 +106,11 @@ textarea { resize: vertical; }
 .menu-logout:hover { background: #fff1ed; color: #8b3c23; }
 .menu-logout:focus-visible { box-shadow: 0 0 0 3px #556d4a33; outline: 1px solid var(--green); }
 .menu-logout .material-symbols-outlined { font-size: 1.15rem; }
-@media (prefers-reduced-motion: reduce) { .menu-toggle, .menu-panel, .menu-link, .menu-logout { transition: none; } }
+.menu-preference { align-items: center; background: transparent; border: 0; border-radius: 8px; color: #444841; cursor: pointer; display: flex; font: inherit; font-size: .9rem; gap: .65rem; min-height: 42px; padding: .65rem .8rem; text-align: left; transition: background-color .15s, color .15s; width: 100%; }
+.menu-preference:hover { background: #f3f4f2; color: var(--green); }
+.menu-preference:focus-visible { box-shadow: 0 0 0 3px #556d4a33; outline: 1px solid var(--green); }
+.menu-preference .material-symbols-outlined { font-size: 1.15rem; }
+@media (prefers-reduced-motion: reduce) { .menu-toggle, .menu-panel, .menu-link, .menu-logout, .menu-preference { transition: none; } }
 .main-content { margin: auto; max-width: 1280px; min-width: 0; padding: 6rem 2rem 3rem; }
 .page-heading { align-items: center; display: flex; gap: 1rem; justify-content: space-between; margin-bottom: 2rem; }
 .page-heading .eyebrow { background: rgba(217, 115, 82, .13); border-radius: 6px; color: #7e2b14; display: inline-block; font-size: .6875rem; letter-spacing: .1em; margin: 0 0 .6rem; padding: .3rem .6rem; }
@@ -141,6 +146,24 @@ textarea { resize: vertical; }
 .workflow-intro { margin: 0 0 1rem; }
 .workflow-intro p:first-child { color: var(--ink); font-size: .95rem; font-weight: 700; margin-bottom: .35rem; }
 .workflow-intro .muted { font-size: .8rem; max-width: 850px; }
+.workflow-help-group { margin: .75rem 0; }
+.workflow-help-group > summary { color: var(--green); cursor: pointer; font-size: .85rem; }
+.workflow-help-options { display: grid; gap: .35rem; margin-top: .5rem; padding-left: 1rem; }
+.workflow-help-item { border-left: 2px solid rgba(85, 109, 74, .28); padding-left: .65rem; }
+.workflow-help-item > summary { color: var(--green); cursor: pointer; font-size: .8rem; }
+.workflow-help-item > p { margin: .3rem 0 .45rem; }
+.workflow-lines { margin-bottom: 1.5rem; padding: 1.2rem; }
+.workflow-lines-heading h2 { font-size: 1rem; margin: 0 0 .25rem; }
+.workflow-lines-heading .muted { color: var(--muted); font-size: .75rem; margin: 0; }
+.workflow-line-list { display: grid; gap: .6rem; list-style: none; margin: 1rem 0 0; padding: 0; }
+.workflow-line { align-items: center; border: 1px solid var(--line); border-radius: 9px; display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) auto; padding: .8rem 1rem; }
+.workflow-line-details { display: grid; gap: .35rem; }
+.workflow-line-details > div { align-items: center; display: flex; flex-wrap: wrap; gap: .55rem; }
+.workflow-line-details strong { color: var(--ink); font-size: .82rem; }
+.workflow-line-details small { color: var(--muted); font-size: .72rem; line-height: 1.45; }
+.workflow-line-state { background: #edf4ef; border-radius: 999px; color: var(--green); font-size: .66rem; font-weight: 700; padding: .22rem .55rem; }
+.workflow-line-state.paused { background: #f3f1e8; color: #76621c; }
+.workflow-lines-empty { color: var(--muted); font-size: .78rem; margin: 1rem 0 0; }
 .workflow-options { display: grid; gap: 1.5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 2.5rem; }
 .workflow-card { align-content: start; display: grid; gap: 1rem; padding: 1.5rem; }
 .workflow-mark { align-items: center; background: #f3f4f2; border-radius: 9px; color: var(--green); display: inline-flex; height: 40px; justify-content: center; width: 40px; }
@@ -157,6 +180,7 @@ textarea { resize: vertical; }
 .workflow-active-heading .muted { font-size: .8rem; margin: 0; }
 .workflow-progress { background: #edf1ee; border-radius: 99px; height: 8px; margin: 1.25rem 0; overflow: hidden; }
 .workflow-progress span { background: var(--green); border-radius: inherit; display: block; height: 100%; transition: width .2s ease; }
+.workflow-line-in-progress { background: #edf4ef; border-left: 3px solid var(--green); border-radius: 4px; color: var(--ink); font-size: .78rem; margin: 1rem 0; padding: .7rem .85rem; }
 .workflow-steps { display: grid; gap: .7rem; list-style: none; margin: 0; padding: 0; }
 .workflow-step { align-items: center; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: .9rem; grid-template-columns: 38px minmax(0, 1fr) auto; padding: 1rem; }
 .workflow-step.current { background: #f6faf7; border-color: #9ab4a2; }
@@ -192,6 +216,7 @@ textarea { resize: vertical; }
 .filter-bar { align-items: end; display: grid; gap: 1rem; margin-bottom: 1.5rem; padding: 1.25rem 1.5rem; }
 .kardex-filters, .existencias-filters, .order-filters { grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .kardex-filters .filter-field { grid-column: span 3; }
+.kardex-filters > .button { grid-column: span 3; }
 .existencias-filters .filter-field:first-child { grid-column: span 6; }
 .existencias-filters .filter-field:nth-child(2),
 .existencias-filters .filter-field:nth-child(3),
@@ -339,6 +364,8 @@ td small { color: #747870; display: block; font-size: .75rem; line-height: 1.45;
   .workflow-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workflow-active-heading { align-items: stretch; flex-direction: column; }
   .workflow-active-heading > .button { align-self: flex-start; }
+  .workflow-line { grid-template-columns: 1fr; }
+  .workflow-line > .button { justify-self: start; }
   .workflow-step { grid-template-columns: 34px minmax(0, 1fr); padding: .8rem; }
   .workflow-step > .button { grid-column: 2; justify-self: start; }
   .workflow-path-options { grid-column: 2; grid-template-columns: 1fr; }

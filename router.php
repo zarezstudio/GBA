@@ -39,6 +39,7 @@ $rutasApiPermitidas = [
     'api/existencias.php',
     'api/tarimas.php',
     'api/producciones.php',
+    'api/lineas.php',
     'api/importar.php',
 ];
 $recursosPermitidos = ['css/main.css', 'js/app.js', 'img/gba-alimentos-logo.png'];

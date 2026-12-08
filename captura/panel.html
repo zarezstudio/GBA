@@ -16,7 +16,7 @@
   <main class="main-content">
     <div id="toast" class="toast hidden" role="status"></div>
     <div class="page-heading"><div><p class="eyebrow">ALMACÉN CENTRAL</p><h1>Capturar movimiento</h1>
-      <p class="muted">Elige una operación para abrir su formulario. Cada movimiento muestra solo los datos que necesita.</p></div></div>
+      <p class="muted texto-ayuda">Elige una operación para abrir su formulario. Cada movimiento muestra solo los datos que necesita.</p></div></div>
     <section class="card movement-picker" aria-labelledby="movimiento-opciones-titulo">
       <h2 id="movimiento-opciones-titulo">¿Qué movimiento vas a registrar?</h2>
       <div id="tipos-movimiento" class="movement-options"></div>
@@ -25,13 +25,13 @@
     <dialog id="modal-movimiento" class="movement-dialog" aria-labelledby="modal-movimiento-titulo">
       <div class="movement-dialog-header">
         <div><p class="eyebrow">CAPTURA DE MOVIMIENTO</p><h2 id="modal-movimiento-titulo"></h2>
-          <p id="modal-movimiento-descripcion" class="muted"></p></div>
+          <p id="modal-movimiento-descripcion" class="muted texto-ayuda"></p></div>
         <button id="cerrar-modal-movimiento" class="button text-button" type="button" aria-label="Cerrar formulario">Cerrar</button>
       </div>
       <form id="movimiento-form" class="form-card">
         <input type="hidden" name="tipo_movimiento">
-        <p id="folio-tarima-ayuda" class="folio-note hidden"></p>
-        <p class="folio-note">La fecha y hora del movimiento se asignan automáticamente al guardar.</p>
+        <p id="folio-tarima-ayuda" class="folio-note hidden texto-ayuda"></p>
+        <p class="folio-note texto-ayuda">La fecha y hora del movimiento se asignan automáticamente al guardar.</p>
         <div id="campos-movimiento" class="form-grid"></div>
         <p id="error-movimiento" class="message error hidden" role="alert"></p>
         <div class="form-footer movement-form-footer">

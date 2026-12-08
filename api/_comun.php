@@ -354,6 +354,201 @@ function proceso_por_movimiento(PDO $conexion, int $movimientoId): ?int
     return $id === false ? null : (int) $id;
 }
 
+function secuencia_linea_automatizacion(string $flujoId): array
+{
+    $secuencias = [
+        'recepcion_produccion' => [['recepcion'], ['salida_produccion'], ['entrada_produccion']],
+        'maquila_produccion' => [['maquila_iqf'], ['salida_produccion'], ['entrada_produccion']],
+        'semi_pt_producto' => [['salida_produccion'], ['entrada_produccion']],
+        'calidad_almacen_externo' => [['detector_metales'], ['traspaso']],
+    ];
+    if (!isset($secuencias[$flujoId])) {
+        throw new InvalidArgumentException('El proceso guiado no es válido.');
+    }
+    return $secuencias[$flujoId];
+}
+
+function normalizar_linea_automatizacion(array $linea): array
+{
+    $ejecuciones = json_decode((string) $linea['ejecuciones_json'], true, 512, JSON_THROW_ON_ERROR);
+    if (!is_array($ejecuciones)) {
+        throw new UnexpectedValueException('El avance guardado de la línea no es válido.');
+    }
+    return [
+        'id' => (int) $linea['id'],
+        'flujo_id' => $linea['flujo_id'],
+        'estado' => $linea['estado'],
+        'paso_actual' => (int) $linea['paso_actual'],
+        'tarima_actual' => $linea['tarima_actual'],
+        'producto_actual' => $linea['producto_actual'],
+        'proceso_produccion_id' => $linea['proceso_produccion_id'] === null
+            ? null
+            : (int) $linea['proceso_produccion_id'],
+        'ejecuciones' => $ejecuciones,
+        'fecha_creacion' => $linea['fecha_creacion'],
+        'fecha_actualizacion' => $linea['fecha_actualizacion'],
+    ];
+}
+
+function obtener_linea_automatizacion(
+    PDO $conexion,
+    int $lineaId,
+    int $usuarioId,
+    bool $bloquear = false
+): ?array {
+    $consulta = $conexion->prepare(
+        'SELECT * FROM lineas_automatizacion WHERE id = ? AND usuario_id = ?'
+        . ($bloquear ? ' FOR UPDATE' : '')
+    );
+    $consulta->execute([$lineaId, $usuarioId]);
+    $linea = $consulta->fetch();
+    return $linea ?: null;
+}
+
+function obtener_linea_por_movimiento(PDO $conexion, int $movimientoId, int $usuarioId): ?array
+{
+    $consulta = $conexion->prepare(
+        'SELECT * FROM lineas_automatizacion WHERE usuario_id = ? ORDER BY id DESC'
+    );
+    $consulta->execute([$usuarioId]);
+    foreach ($consulta->fetchAll() as $linea) {
+        $ejecuciones = json_decode((string) $linea['ejecuciones_json'], true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($ejecuciones)) {
+            throw new UnexpectedValueException('El avance guardado de la línea no es válido.');
+        }
+        foreach ($ejecuciones as $ejecucion) {
+            if (is_array($ejecucion) && (int) ($ejecucion['movimiento_id'] ?? 0) === $movimientoId) {
+                return $linea;
+            }
+        }
+    }
+    return null;
+}
+
+function crear_linea_desde_primer_paso(
+    PDO $conexion,
+    int $usuarioId,
+    string $flujoId,
+    int $movimientoId,
+    string $tipoMovimiento,
+    string $tarima,
+    string $producto,
+    ?int $procesoId
+): array {
+    $secuencia = secuencia_linea_automatizacion($flujoId);
+    if (!in_array($tipoMovimiento, $secuencia[0] ?? [], true)) {
+        throw new DomainException('El movimiento no corresponde al primer paso de esta línea.');
+    }
+    $ejecuciones = json_encode([[
+        'tipo' => $tipoMovimiento,
+        'tarima' => $tarima,
+        'producto' => $producto,
+        'camino' => '',
+        'movimiento_id' => $movimientoId,
+    ]], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    $insertar = $conexion->prepare(
+        "INSERT INTO lineas_automatizacion
+         (usuario_id, flujo_id, estado, paso_actual, tarima_actual, producto_actual,
+          proceso_produccion_id, ejecuciones_json)
+         VALUES (?, ?, 'En proceso', 1, ?, ?, ?, ?)"
+    );
+    $insertar->execute([$usuarioId, $flujoId, $tarima, $producto, $procesoId, $ejecuciones]);
+    $linea = obtener_linea_automatizacion($conexion, (int) $conexion->lastInsertId(), $usuarioId);
+    if (!$linea) {
+        throw new RuntimeException('No se pudo recuperar la línea recién guardada.');
+    }
+    return normalizar_linea_automatizacion($linea);
+}
+
+function validar_paso_linea_automatizacion(
+    array $linea,
+    int $paso,
+    string $tipoMovimiento,
+    string $camino
+): void {
+    $secuencia = secuencia_linea_automatizacion($linea['flujo_id']);
+    $pasoActual = (int) $linea['paso_actual'];
+    if ($linea['estado'] !== 'En proceso' || $paso !== $pasoActual) {
+        throw new DomainException('La línea cambió o está en pausa. Retómala y vuelve a intentar.');
+    }
+    $tiposPermitidos = $secuencia[$pasoActual] ?? [];
+    if (!in_array($tipoMovimiento, $tiposPermitidos, true)) {
+        throw new DomainException('El movimiento no corresponde al paso actual de esta línea.');
+    }
+    $requiereCamino = in_array($linea['flujo_id'], ['recepcion_produccion', 'maquila_produccion'], true)
+        && $pasoActual === 2;
+    if ($requiereCamino && !in_array($camino, ['Camino A', 'Camino B'], true)) {
+        throw new InvalidArgumentException('Elige Camino A o Camino B antes de registrar el resultado.');
+    }
+    if (!$requiereCamino && $camino !== '') {
+        throw new InvalidArgumentException('La selección de camino no corresponde a este paso.');
+    }
+}
+
+function avanzar_linea_automatizacion(
+    PDO $conexion,
+    array $linea,
+    int $paso,
+    int $movimientoId,
+    string $tipoMovimiento,
+    string $tarima,
+    string $producto,
+    string $camino,
+    ?int $procesoId
+): array {
+    $ejecuciones = json_decode((string) $linea['ejecuciones_json'], true, 512, JSON_THROW_ON_ERROR);
+    if (!is_array($ejecuciones)) {
+        throw new UnexpectedValueException('El avance guardado de la línea no es válido.');
+    }
+    $ejecuciones[] = [
+        'tipo' => $tipoMovimiento,
+        'tarima' => $tarima,
+        'producto' => $producto,
+        'camino' => $camino,
+        'movimiento_id' => $movimientoId,
+    ];
+    $pasoSiguiente = $paso + 1;
+    $estado = $pasoSiguiente >= count(secuencia_linea_automatizacion($linea['flujo_id']))
+        ? 'Completada'
+        : 'En proceso';
+    $procesoActual = $linea['proceso_produccion_id'];
+    if ($tipoMovimiento === 'salida_produccion') {
+        $procesoActual = $procesoId;
+    } elseif ($tipoMovimiento === 'entrada_produccion') {
+        $procesoActual = null;
+    }
+
+    $actualizar = $conexion->prepare(
+        'UPDATE lineas_automatizacion
+         SET paso_actual = ?, estado = ?, tarima_actual = ?, producto_actual = ?,
+             proceso_produccion_id = ?, ejecuciones_json = ?
+         WHERE id = ? AND usuario_id = ? AND estado = \'En proceso\' AND paso_actual = ?'
+    );
+    $actualizar->execute([
+        $pasoSiguiente,
+        $estado,
+        $tarima,
+        $producto,
+        $procesoActual,
+        json_encode($ejecuciones, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+        (int) $linea['id'],
+        (int) $linea['usuario_id'],
+        $paso,
+    ]);
+    if ($actualizar->rowCount() !== 1) {
+        throw new DomainException('No se pudo guardar el avance de la línea. Retómala y vuelve a intentar.');
+    }
+    $lineaActualizada = obtener_linea_automatizacion(
+        $conexion,
+        (int) $linea['id'],
+        (int) $linea['usuario_id']
+    );
+    if (!$lineaActualizada) {
+        throw new RuntimeException('No se pudo recuperar el avance de la línea.');
+    }
+    return normalizar_linea_automatizacion($lineaActualizada);
+}
+
 function crear_movimiento(array $usuarioActor, array $datos): array
 {
     $tipo_movimiento = texto_escalar($datos, 'tipo_movimiento');
@@ -379,12 +574,46 @@ function crear_movimiento(array $usuarioActor, array $datos): array
         FILTER_VALIDATE_BOOLEAN,
         FILTER_NULL_ON_FAILURE
     );
-    if ($diferenciaProduccion === null) {
-        throw new InvalidArgumentException('La declaración de diferencia de producción no es válida.');
-    }
     $folioPO = strtoupper(texto_escalar($datos, 'po_folio')) ?: null;
     $nombreAlmacenOrigen = texto_escalar($datos, 'almacen_origen') ?: null;
     $nombreAlmacenDestino = texto_escalar($datos, 'almacen_destino') ?: null;
+    $caminoAutomatizacion = texto_escalar($datos, 'camino_automatizacion');
+    $flujoAutomatizacionId = texto_escalar($datos, 'flujo_automatizacion_id');
+    $lineaIndicada = array_key_exists('linea_automatizacion_id', $datos)
+        || array_key_exists('paso_automatizacion', $datos)
+        || array_key_exists('camino_automatizacion', $datos)
+        || array_key_exists('flujo_automatizacion_id', $datos);
+    $lineaId = filter_var($datos['linea_automatizacion_id'] ?? null, FILTER_VALIDATE_INT);
+    $pasoAutomatizacion = filter_var($datos['paso_automatizacion'] ?? null, FILTER_VALIDATE_INT);
+    $lineaIdIndicada = array_key_exists('linea_automatizacion_id', $datos)
+        && $datos['linea_automatizacion_id'] !== null
+        && $datos['linea_automatizacion_id'] !== '';
+    $iniciaLineaAutomatizacion = $lineaIndicada && !$lineaIdIndicada;
+    if ($diferenciaProduccion === null) {
+        throw new InvalidArgumentException('La declaración de diferencia de producción no es válida.');
+    }
+    if (
+        $lineaIndicada
+        && (
+            $pasoAutomatizacion === false || $pasoAutomatizacion < 0
+            || !in_array($usuarioActor['rol'], ['operador', 'supervisor'], true)
+            || ($lineaIdIndicada && (!$lineaId || $lineaId < 1))
+            || ($iniciaLineaAutomatizacion
+                ? ($flujoAutomatizacionId === '' || $pasoAutomatizacion !== 0 || $caminoAutomatizacion !== '')
+                : (!$lineaId || $lineaId < 1 || $flujoAutomatizacionId !== ''))
+        )
+    ) {
+        throw new InvalidArgumentException('La referencia de línea automatizada no es válida.');
+    }
+    if ($iniciaLineaAutomatizacion) {
+        $secuenciaInicial = secuencia_linea_automatizacion($flujoAutomatizacionId);
+        if (!in_array($tipo_movimiento, $secuenciaInicial[0] ?? [], true)) {
+            throw new DomainException('El movimiento no corresponde al primer paso de esta línea.');
+        }
+    }
+    if (!$lineaIndicada && $caminoAutomatizacion !== '') {
+        throw new InvalidArgumentException('La selección de camino requiere una línea automatizada.');
+    }
 
     if (
         ($generarTarima && !in_array($tipo_movimiento, $tiposConTarimaAutomatica, true))
@@ -437,13 +666,48 @@ function crear_movimiento(array $usuarioActor, array $datos): array
         $movimientoExistente = $duplicado->fetch();
         if ($movimientoExistente) {
             $procesoExistente = proceso_por_movimiento($conexion, (int) $movimientoExistente['id']);
+            $lineaExistente = $lineaId
+                ? obtener_linea_automatizacion($conexion, (int) $lineaId, (int) $usuarioActor['id'])
+                : ($iniciaLineaAutomatizacion
+                    ? obtener_linea_por_movimiento(
+                        $conexion,
+                        (int) $movimientoExistente['id'],
+                        (int) $usuarioActor['id']
+                    )
+                    : null);
+            if ($lineaId && !$lineaExistente) {
+                throw new DomainException('La línea no existe o no pertenece a tu usuario.');
+            }
+            if ($iniciaLineaAutomatizacion && !$lineaExistente) {
+                throw new DomainException('El movimiento ya existe, pero no se encontró el avance de su línea.');
+            }
             $conexion->commit();
             return [
                 'id' => (int) $movimientoExistente['id'],
                 'tarima' => $movimientoExistente['tarima'],
                 'proceso_id' => $procesoExistente,
+                'linea' => $lineaExistente ? normalizar_linea_automatizacion($lineaExistente) : null,
                 'duplicado' => true,
             ];
+        }
+
+        $lineaAutomatizacion = null;
+        if ($lineaIndicada && !$iniciaLineaAutomatizacion) {
+            $lineaAutomatizacion = obtener_linea_automatizacion(
+                $conexion,
+                (int) $lineaId,
+                (int) $usuarioActor['id'],
+                true
+            );
+            if (!$lineaAutomatizacion) {
+                throw new DomainException('La línea no existe o no pertenece a tu usuario.');
+            }
+            validar_paso_linea_automatizacion(
+                $lineaAutomatizacion,
+                (int) $pasoAutomatizacion,
+                $tipo_movimiento,
+                $caminoAutomatizacion
+            );
         }
 
         $consultaProducto = $conexion->prepare('SELECT clave, unidad FROM productos WHERE clave = ? AND activo = 1');
@@ -652,11 +916,36 @@ function crear_movimiento(array $usuarioActor, array $datos): array
             }
         }
 
+        $lineaResultado = $lineaAutomatizacion
+            ? avanzar_linea_automatizacion(
+                $conexion,
+                $lineaAutomatizacion,
+                (int) $pasoAutomatizacion,
+                $idMovimiento,
+                $tipo_movimiento,
+                $tarima,
+                $claveProducto,
+                $caminoAutomatizacion,
+                $procesoResultado
+            )
+            : ($iniciaLineaAutomatizacion
+                ? crear_linea_desde_primer_paso(
+                    $conexion,
+                    (int) $usuarioActor['id'],
+                    $flujoAutomatizacionId,
+                    $idMovimiento,
+                    $tipo_movimiento,
+                    $tarima,
+                    $claveProducto,
+                    $procesoResultado
+                )
+                : null);
         $conexion->commit();
         return [
             'id' => $idMovimiento,
             'tarima' => $tarima,
             'proceso_id' => $procesoResultado,
+            'linea' => $lineaResultado,
             'duplicado' => false,
         ];
     } catch (PDOException $error) {
@@ -668,10 +957,26 @@ function crear_movimiento(array $usuarioActor, array $datos): array
             $duplicado->execute([$claveIdempotencia]);
             $movimientoExistente = $duplicado->fetch();
             if ($movimientoExistente) {
+                $lineaExistente = $lineaId
+                    ? obtener_linea_automatizacion($conexion, (int) $lineaId, (int) $usuarioActor['id'])
+                    : ($iniciaLineaAutomatizacion
+                        ? obtener_linea_por_movimiento(
+                            $conexion,
+                            (int) $movimientoExistente['id'],
+                            (int) $usuarioActor['id']
+                        )
+                        : null);
+                if ($lineaId && !$lineaExistente) {
+                    throw new DomainException('La línea no existe o no pertenece a tu usuario.');
+                }
+                if ($iniciaLineaAutomatizacion && !$lineaExistente) {
+                    throw new DomainException('El movimiento ya existe, pero no se encontró el avance de su línea.');
+                }
                 return [
                     'id' => (int) $movimientoExistente['id'],
                     'tarima' => $movimientoExistente['tarima'],
                     'proceso_id' => proceso_por_movimiento($conexion, (int) $movimientoExistente['id']),
+                    'linea' => $lineaExistente ? normalizar_linea_automatizacion($lineaExistente) : null,
                     'duplicado' => true,
                 ];
             }

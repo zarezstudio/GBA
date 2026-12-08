@@ -19,7 +19,7 @@
       <div>
         <p class="eyebrow">IMPORTACIÓN SUPERVISADA</p>
         <h1>Carga de datos</h1>
-        <p class="muted">Valida archivos antes de agregar información al Kardex y sus catálogos.</p>
+        <p class="muted texto-ayuda">Valida archivos antes de agregar información al Kardex y sus catálogos.</p>
       </div>
     </div>
     <section class="card import-card" aria-labelledby="importacion-titulo">
@@ -59,15 +59,15 @@
             <label for="importacion-url">Enlace público de Google Sheets
               <input id="importacion-url" name="hoja_url" type="url" placeholder="https://docs.google.com/spreadsheets/d/..." disabled>
             </label>
-            <p class="muted">Configura "Cualquier persona con el enlace" como lector, o publica la hoja en la web. Los enlaces restringidos a una cuenta Google no se pueden leer.</p>
+            <p class="muted texto-ayuda">Configura "Cualquier persona con el enlace" como lector, o publica la hoja en la web. Los enlaces restringidos a una cuenta Google no se pueden leer.</p>
           </div>
         </fieldset>
 
-        <div class="import-column-help">
+        <div class="import-column-help texto-ayuda">
           <strong>Formato de la fila de encabezados</strong>
           <p id="importacion-columnas"></p>
         </div>
-        <div class="notice import-notice">
+        <div class="notice import-notice texto-ayuda">
           Se procesan hasta 500 filas por lote. Los movimientos se registran con tu usuario y la hora del servidor; se aplican las validaciones de existencias y PO. No se importan saldos directamente.
         </div>
         <p id="importacion-error" class="message error hidden" role="alert"></p>
@@ -96,7 +96,7 @@
           <tbody id="importacion-filas"></tbody>
         </table>
       </div>
-      <p class="import-preview-footnote">Se muestran como máximo las primeras 10 filas. La importación se cancela si hay errores de formato; los movimientos se detienen en la primera regla de negocio que no cumplan.</p>
+      <p class="import-preview-footnote texto-ayuda">Se muestran como máximo las primeras 10 filas. La importación se cancela si hay errores de formato; los movimientos se detienen en la primera regla de negocio que no cumplan.</p>
       <div id="importacion-resultado" class="import-result hidden" role="status"></div>
     </section>
   </main>
