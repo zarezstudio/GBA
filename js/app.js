@@ -1227,6 +1227,14 @@ function renderizarKardex() {
     pagina = Math.min(pagina, totalPaginas);
     $("#movimiento-rows").innerHTML = registrosDePagina(filas, pagina).map((elemento) => {
       let saldo;
+      const almacenOrigen = elemento.tipo_movimiento === "entrada_produccion"
+        ? "Producción"
+        : elemento.tipo_movimiento === "recepcion"
+          ? "Recepción"
+          : elemento.almacen_origen || "—";
+      const almacenDestino = elemento.tipo_movimiento === "salida_produccion"
+        ? "Producción"
+        : elemento.almacen_destino || "—";
       if (elemento.tipo_movimiento === "traspaso") {
         saldo = `<div>${escaparHtml(elemento.almacen_origen)}: ${formatearCantidad(elemento.saldo_origen_despues)}</div>
           <div>${escaparHtml(elemento.almacen_destino)}: ${formatearCantidad(elemento.saldo_destino_despues)}</div>`;
@@ -1241,7 +1249,7 @@ function renderizarKardex() {
           ${elemento.referencia ? `<small>Ref. ${escaparHtml(elemento.referencia)}</small>` : ""}
           ${elemento.motivo ? `<small>${escaparHtml(elemento.motivo)}</small>` : ""}</td>
         <td><strong class="kardex-tarima">${escaparHtml(elemento.tarima)}</strong><small>${escaparHtml(elemento.producto_clave)} · ${escaparHtml(elemento.producto)}</small></td>
-        <td>${escaparHtml(elemento.almacen_origen || "—")} <span class="arrow">→</span> ${escaparHtml(elemento.almacen_destino || "—")}</td>
+        <td>${escaparHtml(almacenOrigen)} <span class="arrow">→</span> ${escaparHtml(almacenDestino)}</td>
         <td class="kardex-quantity">${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}${elemento.tipo_movimiento === "detector_metales" ? "<small>Sin descuento</small>" : ""}</td>
         <td class="kardex-balance">${saldo}</td><td>${escaparHtml(elemento.usuario_nombre)}</td></tr>`;
     }).join("");
