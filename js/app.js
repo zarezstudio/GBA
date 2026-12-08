@@ -1376,8 +1376,10 @@ function renderizarExistencias() {
   $("#abrir-reporte-existencias").onclick = () => {
     const limiteVistaPrevia = 100;
     const filasVistaPrevia = filasFiltradas.slice(0, limiteVistaPrevia);
+    const cantidadRegistros = new Intl.NumberFormat("es-MX").format(filasFiltradas.length);
+    const etiquetaRegistros = filasFiltradas.length === 1 ? "registro coincide" : "registros coinciden";
     $("#resumen-reporte-existencias").textContent =
-      `${new Intl.NumberFormat("es-MX").format(filasFiltradas.length)} tarimas coinciden con los filtros actuales.`;
+      `${cantidadRegistros} ${etiquetaRegistros} con los filtros actuales.`;
     $("#filas-reporte-existencias").innerHTML = filasVistaPrevia.length
       ? filasVistaPrevia.map(filaExistencia).join("")
       : filaVacia(5, "No hay existencias con los filtros seleccionados.");

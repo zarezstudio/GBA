@@ -250,8 +250,9 @@ Para regenerar el CSS desde la raíz, con Sass instalado:
 sass scss/main.scss css/main.css
 ```
 
-El botón “Exportar a Excel” entrega un CSV UTF-8 con BOM y separador `;`, que se
-abre directamente en Excel sin dependencias externas.
+En Existencias y Kardex, “Ver reporte” abre una vista previa con los filtros
+actuales. Desde ahí, “Exportar a Excel” descarga un CSV UTF-8 con BOM y
+separador `;`, que se abre en Excel sin dependencias externas.
 
 `CREATE TABLE IF NOT EXISTS` no migra tablas antiguas. Si ya existe una tabla
 con el mismo nombre pero con columnas diferentes, respalda sus datos y revisa
