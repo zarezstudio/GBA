@@ -470,6 +470,15 @@ function renderizarPagina() {
 async function inicializarPagina() {
   const pagina = document.body.dataset.page;
   if (pagina === "login") {
+    const campoContrasena = $("#contrasena");
+    const botonMostrarContrasena = $("#toggle-password");
+    botonMostrarContrasena.addEventListener("click", () => {
+      const mostrar = campoContrasena.type === "password";
+      campoContrasena.type = mostrar ? "text" : "password";
+      botonMostrarContrasena.setAttribute("aria-label", mostrar ? "Ocultar contraseña" : "Mostrar contraseña");
+      botonMostrarContrasena.setAttribute("aria-pressed", String(mostrar));
+      $("#eye-slash").classList.toggle("hidden", mostrar);
+    });
     const sesion = await solicitudApi("/api/autenticacion.php");
     if (sesion.usuario) {
       estadoAplicacion.usuario = sesion.usuario;

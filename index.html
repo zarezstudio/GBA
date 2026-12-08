@@ -3,24 +3,66 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#153d32">
+  <meta name="theme-color" content="#2b3b25">
   <title>Iniciar sesión | GBA Alimentos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/main.css">
   <script src="/js/app.js" defer></script>
 </head>
 <body class="login-page" data-page="login">
-  <main class="login-card">
-    <div class="brand-mark">GBA</div>
-    <p class="eyebrow">ALMACÉN CENTRAL · JACONA, MICHOACÁN</p>
-    <h1>Kardex de inventario</h1>
-    <p class="muted">Control de existencias por tarima y almacén.</p>
-    <form id="login-form" class="stack">
-      <label>Usuario<input name="nombre_usuario" autocomplete="username" required autofocus></label>
-      <label>Contraseña<input name="contrasena" type="password" autocomplete="current-password" required></label>
-      <button class="button primary full" type="submit">Iniciar sesión</button>
-    </form>
-    <p id="login-error" class="message error hidden" role="alert"></p>
-    <p class="demo-hint">Usuarios de prueba disponibles en el README.</p>
+  <div class="login-background" aria-hidden="true">
+    <span class="login-shape login-shape-sage animate-float-slow"></span>
+    <span class="login-shape login-shape-forest animate-float-slow"></span>
+    <span class="login-orb login-orb-top animate-breathe"></span>
+    <span class="login-orb login-orb-bottom animate-breathe"></span>
+  </div>
+  <main class="login-container">
+    <section class="login-card animate-fade-in-up" aria-labelledby="login-heading">
+      <div class="login-accent" aria-hidden="true"></div>
+      <div class="login-card-content">
+        <header class="login-header">
+          <div class="login-brand">
+            <img class="brand-logo login-logo" src="/img/gba-alimentos-logo.png" alt="GBA Alimentos">
+          </div>
+          <p class="eyebrow">ALMACÉN CENTRAL · JACONA, MICHOACÁN</p>
+          <h1 id="login-heading">Kardex de inventario</h1>
+          <p class="login-subtitle">Control de existencias por tarima y almacén.</p>
+        </header>
+        <form id="login-form" class="stack login-form" method="post">
+          <div class="login-field">
+            <label for="nombre_usuario">Usuario</label>
+            <input id="nombre_usuario" name="nombre_usuario" class="gba-input" autocomplete="username"
+              placeholder="Ingresa tu usuario" type="text" required autofocus>
+          </div>
+          <div class="login-field">
+            <label for="contrasena">Contraseña</label>
+            <div class="password-wrapper">
+              <input id="contrasena" name="contrasena" class="gba-input" type="password"
+                autocomplete="current-password" placeholder="••••••••" required>
+              <button id="toggle-password" class="password-toggle" type="button"
+                aria-label="Mostrar contraseña" aria-controls="contrasena" aria-pressed="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path id="eye-slash" d="M4 4l16 16"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="login-submit animate-fade-in-up delay-200">
+            <button class="button primary full gba-btn-primary" type="submit">Iniciar sesión</button>
+          </div>
+        </form>
+        <p id="login-error" class="message error hidden login-error" role="alert"></p>
+        <footer class="login-footer animate-fade-in-up delay-300">
+          <p><span class="login-footer-dot" aria-hidden="true"></span>
+            <span>Usuarios de prueba disponibles en el README.</span></p>
+        </footer>
+      </div>
+    </section>
   </main>
 </body>
 </html>

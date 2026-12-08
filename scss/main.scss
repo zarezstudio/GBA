@@ -4,10 +4,11 @@
 * { box-sizing: border-box; }
 body { background: $paper; color: $ink; font-family: $font; margin: 0; }
 button, input, select, textarea { font: inherit; }
-h1, h2, p { margin-top: 0; }
+h1, h2, h3, p { margin-top: 0; }
+h1, h2, h3 { font-family: $font-display; }
 .hidden { display: none !important; }
 .muted { color: $muted; line-height: 1.55; }
-.eyebrow { color: #78877f; font-size: .68rem; font-weight: 750; letter-spacing: .14em; margin: 0 0 .6rem; }
+.eyebrow { color: $leaf; font-size: .68rem; font-weight: 750; letter-spacing: .14em; margin: 0 0 .6rem; }
 label { color: #38453e; display: grid; font-size: .82rem; font-weight: 650; gap: .45rem; }
 input, select, textarea {
   background: $white; border: 1px solid #d8e0db; border-radius: 8px; color: $ink;
@@ -18,24 +19,100 @@ input[readonly] { background: #f1f4f2; color: $muted; }
 textarea { resize: vertical; }
 
 .login-page {
-  align-items: center; background: radial-gradient(circle at 75% 15%, #e5eee7 0, transparent 35%), $paper;
-  display: flex; justify-content: center; min-height: 100vh; padding: 1.25rem;
+  align-items: center; background: $paper; display: flex; justify-content: center; min-height: 100vh;
+  overflow-x: hidden; padding: 1.5rem 1rem; position: relative;
 }
-.login-card { @include card; border-radius: 18px; max-width: 430px; padding: 2.25rem; width: 100%; }
-.brand-mark {
-  align-items: center; background: $green; border-radius: 12px; color: white; display: inline-flex;
-  font-size: 1.05rem; font-weight: 850; height: 48px; justify-content: center; letter-spacing: -.05em; width: 58px;
-  &.small { border-radius: 9px; font-size: .88rem; height: 38px; width: 46px; }
+.login-background { inset: 0; overflow: hidden; pointer-events: none; position: fixed; z-index: 0; }
+.login-shape, .login-orb { position: absolute; }
+.login-shape { filter: blur(1.25rem); }
+.login-shape-sage {
+  animation: floatSlow 14s ease-in-out infinite; background: rgba($leaf, .06); border-radius: 45% 0 45% 0;
+  height: 24rem; right: -6rem; top: -6rem; width: 24rem;
 }
+.login-shape-forest {
+  animation: floatSlow 14s ease-in-out -5s infinite; background: rgba($green, .04); border-radius: 0 45% 0 45%;
+  bottom: -8rem; filter: blur(2rem); height: 28rem; left: -6rem; width: 28rem;
+}
+.login-orb { animation: breathe 10s ease-in-out infinite; border-radius: 50%; filter: blur(1.25rem); }
+.login-orb-top { background: rgba($coral, .08); height: 6rem; left: 15%; top: 18%; width: 6rem; }
+.login-orb-bottom { animation-delay: -4s; background: rgba($coral, .06); bottom: 20%; height: 8rem; right: 18%; width: 8rem; }
+.login-container { max-width: 440px; position: relative; width: 100%; z-index: 1; }
 .login-card {
-  .eyebrow { margin-top: 1.7rem; }
-  h1 { font-size: 1.8rem; letter-spacing: -.045em; margin-bottom: .35rem; }
-  .muted { margin-bottom: 1.5rem; }
+  animation: fadeInUp .65s cubic-bezier(.16, 1, .3, 1) both;
+  background: $white; border: 1px solid rgba($green, .07); border-radius: 16px;
+  box-shadow: 0 20px 50px -12px rgba($green, .08), 0 4px 16px -4px rgba($green, .04);
+  overflow: hidden;
 }
+.login-accent { background: linear-gradient(90deg, $coral, rgba($coral, .9), $leaf); height: .375rem; }
+.login-card-content { padding: 2rem; }
+.login-header { margin-bottom: 2rem; }
+.login-brand { display: flex; justify-content: flex-start; margin-bottom: 1.75rem; }
+.brand-logo { display: block; height: auto; width: 150px; }
+.login-logo { height: 48px; max-width: 100%; width: auto; }
+.login-card {
+  .eyebrow { color: $coral; font-size: .6875rem; letter-spacing: .14em; margin-bottom: .5rem; }
+  h1 { color: $green; font-size: 1.625rem; letter-spacing: -.025em; line-height: 1.2; margin-bottom: 0; }
+}
+.login-subtitle { color: $leaf; font-size: .875rem; font-weight: 400; margin: .375rem 0 0; }
 .stack { display: grid; gap: 1rem; }
-.demo-hint { color: $muted; font-size: .75rem; line-height: 1.6; margin: 1.1rem 0 0; }
+.login-form { animation: fadeInUp .65s .1s cubic-bezier(.16, 1, .3, 1) both; gap: 1.25rem; }
+.login-field label { color: $green; display: block; font-size: .75rem; font-weight: 650; letter-spacing: .025em; margin-bottom: .375rem; }
+.gba-input {
+  background: rgba($paper, .4); border: 1px solid rgba($green, .15); border-radius: 12px;
+  color: $green; font-size: .875rem; min-height: 48px; padding: .75rem 1rem;
+  transition: border-color .25s ease, box-shadow .25s ease, background-color .25s ease;
+  &::placeholder { color: rgba($leaf, .5); }
+  &:focus { background: $white; border-color: $coral; box-shadow: 0 0 0 3px rgba($coral, .15); outline: none; }
+}
+.password-wrapper { position: relative; }
+.password-wrapper .gba-input { padding-right: 3rem; }
+.password-toggle {
+  align-items: center; background: transparent; border: 0; bottom: 0; color: rgba($leaf, .7);
+  cursor: pointer; display: flex; justify-content: center; padding: 0 .875rem; position: absolute; right: 0; top: 0;
+  transition: color .15s ease;
+  &:hover { color: $green; }
+  &:focus-visible { border-radius: 8px; outline: 2px solid $coral; outline-offset: -4px; }
+  svg { height: 1rem; width: 1rem; }
+}
+.login-submit { animation: fadeInUp .65s .2s cubic-bezier(.16, 1, .3, 1) both; padding-top: .5rem; }
+.login-card .gba-btn-primary {
+  background: $green; border-radius: 12px; box-shadow: 0 8px 20px -6px rgba($green, .35);
+  font-size: .875rem; min-height: 50px; padding: .875rem 1.25rem;
+  transition: background-color .2s ease, transform .15s cubic-bezier(.16, 1, .3, 1), box-shadow .2s ease;
+  &:hover { background: $green-hover; box-shadow: 0 10px 24px -6px rgba($green, .4); transform: translateY(-1px); }
+  &:active { transform: translateY(0) scale(.99); }
+  &:focus-visible { box-shadow: 0 0 0 2px $white, 0 0 0 4px $coral; outline: none; }
+}
 .message { font-size: .8rem; margin: .8rem 0 0; }
 .error { color: $red; }
+.login-error { line-height: 1.5; }
+.login-footer {
+  animation: fadeInUp .65s .3s cubic-bezier(.16, 1, .3, 1) both;
+  border-top: 1px solid rgba($green, .07); margin-top: 1.75rem; padding-top: 1.25rem;
+  p { align-items: center; color: rgba($leaf, .85); display: flex; font-size: .75rem; gap: .5rem; line-height: 1.5; margin: 0; }
+}
+.login-footer-dot { background: $coral; border-radius: 50%; flex: 0 0 .375rem; height: .375rem; }
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes floatSlow {
+  0%, 100% { transform: translate(0, 0) rotate(0) scale(1); }
+  50% { transform: translate(12px, -16px) rotate(3deg) scale(1.03); }
+}
+@keyframes breathe {
+  0%, 100% { opacity: .45; transform: scale(1); }
+  50% { opacity: .65; transform: scale(1.08); }
+}
+.login-page ::selection { background: rgba($coral, .2); color: $green; }
+@media (min-width: 640px) {
+  .login-card-content { padding: 2.5rem 2.5rem 2.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-card, .login-form, .login-submit, .login-footer, .login-shape, .login-orb {
+    animation: none !important; opacity: 1; transform: none;
+  }
+}
 
 .topbar {
   align-items: center; background: $white; border-bottom: 1px solid $line; display: flex;
