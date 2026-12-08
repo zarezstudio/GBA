@@ -87,6 +87,31 @@ function saldo_bloqueado(PDO $conexion, string $tarima, string $claveProducto, i
     return $cantidad === false ? 0.0 : (float) $cantidad;
 }
 
+function saldo_validado_detector(PDO $conexion, string $tarima, string $claveProducto, int $almacenId): float
+{
+    $consulta = $conexion->prepare(
+        "SELECT tipo_movimiento, cantidad
+         FROM movimientos
+         WHERE tarima = ? AND producto_clave = ?
+           AND (
+               (tipo_movimiento = 'detector_metales' AND almacen_origen_id = ?)
+               OR (tipo_movimiento IN ('salida_produccion', 'embarque', 'ajuste_salida', 'traspaso')
+                   AND almacen_origen_id = ?)
+           )
+         ORDER BY id"
+    );
+    $consulta->execute([$tarima, $claveProducto, $almacenId, $almacenId]);
+    $saldoValidado = 0.0;
+    foreach ($consulta as $movimiento) {
+        if ($movimiento['tipo_movimiento'] === 'detector_metales') {
+            $saldoValidado += (float) $movimiento['cantidad'];
+        } else {
+            $saldoValidado = max(0, $saldoValidado - (float) $movimiento['cantidad']);
+        }
+    }
+    return $saldoValidado;
+}
+
 function guardar_saldo(PDO $conexion, string $tarima, string $claveProducto, int $almacenId, float $cantidad): void
 {
     $consulta = $conexion->prepare(
@@ -234,6 +259,47 @@ function crear_movimiento(array $usuarioActor, array $datos): array
         }
         $idAlmacenOrigen = $nombreAlmacenOrigen ? buscar_almacen_id($nombreAlmacenOrigen) : null;
         $idAlmacenDestino = $nombreAlmacenDestino ? buscar_almacen_id($nombreAlmacenDestino) : null;
+        $idAlmacenInterno = null;
+        $idAlmacenExterno = null;
+
+        if ($tipo_movimiento === 'detector_metales') {
+            $idAlmacenInterno = buscar_almacen_id('Congelado interno');
+            if ($idAlmacenOrigen !== $idAlmacenInterno) {
+                throw new DomainException('El detector de metales debe registrarse en Congelado interno.');
+            }
+        }
+        if ($tipo_movimiento === 'embarque') {
+            $idAlmacenExterno = buscar_almacen_id('Congelado externo');
+            if ($idAlmacenOrigen !== $idAlmacenExterno) {
+                throw new DomainException('El embarque solo puede salir de Congelado externo.');
+            }
+        }
+        if ($idAlmacenDestino !== null) {
+            $idAlmacenExterno ??= buscar_almacen_id('Congelado externo');
+        }
+        if ($idAlmacenDestino !== null && $idAlmacenDestino === $idAlmacenExterno) {
+            if ($tipo_movimiento !== 'traspaso' && $tipo_movimiento !== 'ajuste_entrada') {
+                throw new DomainException('El producto solo puede ingresar a Congelado externo mediante un traspaso autorizado.');
+            }
+            if ($tipo_movimiento === 'traspaso') {
+                $idAlmacenInterno ??= buscar_almacen_id('Congelado interno');
+                if ($idAlmacenOrigen !== $idAlmacenInterno) {
+                    throw new DomainException('El traspaso a Congelado externo debe salir de Congelado interno.');
+                }
+                $cantidadValidada = saldo_validado_detector($conexion, $tarima, $claveProducto, $idAlmacenInterno);
+                if ($cantidadValidada < $cantidad - 0.000001) {
+                    throw new DomainException(
+                        sprintf(
+                            'El detector debe cubrir la cantidad a traspasar. Hay %s %s validadas y se intentan mover %s %s.',
+                            number_format($cantidadValidada, 3, '.', ''),
+                            $unidad,
+                            number_format($cantidad, 3, '.', ''),
+                            $unidad
+                        )
+                    );
+                }
+            }
+        }
 
         $orden = null;
         if ($tipo_movimiento === 'embarque') {

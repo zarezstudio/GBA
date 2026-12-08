@@ -23,9 +23,20 @@ CREATE TABLE IF NOT EXISTS usuarios (
     rol ENUM('operador', 'supervisor', 'gerencia') NOT NULL,
     hash_contrasena VARCHAR(255) NOT NULL,
     activo TINYINT(1) NOT NULL DEFAULT 1,
+    es_demo TINYINT(1) NOT NULL DEFAULT 0,
     fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_usuario_nombre CHECK (CHAR_LENGTH(TRIM(nombre_usuario)) > 0),
     CONSTRAINT chk_usuario_nombre_visible CHECK (CHAR_LENGTH(TRIM(nombre_visible)) > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS autenticacion_intentos (
+    clave CHAR(64) PRIMARY KEY,
+    fallos SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    inicio_ventana DATETIME NOT NULL,
+    bloqueado_hasta DATETIME NULL,
+    actualizada_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_autenticacion_fallos CHECK (fallos >= 0),
+    INDEX idx_autenticacion_actualizada (actualizada_en)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS productos (
@@ -166,10 +177,10 @@ CREATE TABLE IF NOT EXISTS movimientos (
 
 START TRANSACTION;
 
-INSERT INTO usuarios (id, nombre_usuario, nombre_visible, rol, hash_contrasena) VALUES
-    (1, 'operador', 'Operador de planta', 'operador', '$2y$12$iCdxkt281tmDuC5fGkU/.eyL4D/yj9zQDGHHIR4dW3aoxkLogNxl2'),
-    (2, 'supervisor', 'Supervisor de almacén', 'supervisor', '$2y$12$coxPirDvuPSs0oRelVOuwek3afo2kxZGPg2AcyiLWx1MhaisIipQq'),
-    (3, 'gerencia', 'Gerencia', 'gerencia', '$2y$12$9R5KHi2shnQxnOipqQeFPOctkWNm14ETaqYuugJ14LD.g8C2VBsw.');
+INSERT INTO usuarios (id, nombre_usuario, nombre_visible, rol, hash_contrasena, es_demo) VALUES
+    (1, 'operador', 'Operador de planta', 'operador', '$2y$12$iCdxkt281tmDuC5fGkU/.eyL4D/yj9zQDGHHIR4dW3aoxkLogNxl2', 1),
+    (2, 'supervisor', 'Supervisor de almacén', 'supervisor', '$2y$12$coxPirDvuPSs0oRelVOuwek3afo2kxZGPg2AcyiLWx1MhaisIipQq', 1),
+    (3, 'gerencia', 'Gerencia', 'gerencia', '$2y$12$9R5KHi2shnqXNopqQeFPOctkWNm14ETaqYuugJ14LD.g8C2VBsw.', 1);
 
 INSERT INTO productos (clave, descripcion, corte, medida, azucar, presentacion, unidad) VALUES
     ('FRESCA', 'Fresa fresca recibida', 'Fresca', 'kg', 'Sin azúcar', 'Granel', 'kg'),
@@ -211,7 +222,7 @@ INSERT INTO movimientos (
     (5, 'demo-5', 'T-102', 'FC12N', 'entrada_produccion', 24.000, 'cubetas',
      NULL, 3, '', NULL, '', '2026-12-01 11:40:00', '2026-12-01 11:40:00',
      NULL, NULL, 0.000, 24.000, 1),
-    (6, 'demo-6', 'T-102', 'FC12N', 'detector_metales', 10.000, 'cubetas',
+    (6, 'demo-6', 'T-102', 'FC12N', 'detector_metales', 24.000, 'cubetas',
      3, 3, '', NULL, '', '2026-12-01 13:00:00', NULL,
      24.000, 24.000, 24.000, 24.000, 1),
     (7, 'demo-7', 'T-101', 'FDES', 'salida_produccion', 350.000, 'kg',
@@ -220,13 +231,20 @@ INSERT INTO movimientos (
     (8, 'demo-8', 'T-102', 'FC12N', 'traspaso', 24.000, 'cubetas',
      3, 4, '', NULL, '', '2026-12-02 10:30:00', NULL,
      24.000, 0.000, 0.000, 24.000, 1),
-    (9, 'demo-9', 'T-090', 'FREN', 'embarque', 20.000, 'cubetas',
-     3, NULL, '', 'PO-305', '', '2026-12-03 08:05:00', NULL,
-     40.000, 20.000, NULL, NULL, 1);
+    (9, 'demo-9', 'T-090', 'FREN', 'detector_metales', 20.000, 'cubetas',
+     3, 3, '', NULL, '', '2026-12-03 07:30:00', NULL,
+     40.000, 40.000, 40.000, 40.000, 1),
+    (10, 'demo-10', 'T-090', 'FREN', 'traspaso', 20.000, 'cubetas',
+     3, 4, '', NULL, '', '2026-12-03 07:45:00', NULL,
+     40.000, 20.000, 0.000, 20.000, 1),
+    (11, 'demo-11', 'T-090', 'FREN', 'embarque', 20.000, 'cubetas',
+     4, NULL, '', 'PO-305', '', '2026-12-03 08:05:00', NULL,
+     20.000, 0.000, NULL, NULL, 1);
 
 INSERT INTO existencias (tarima, producto_clave, almacen_id, cantidad) VALUES
     ('T-001', 'FRESCA', 1, 0.000),
     ('T-090', 'FREN', 3, 20.000),
+    ('T-090', 'FREN', 4, 0.000),
     ('T-101', 'FDES', 2, 0.000),
     ('T-102', 'FC12N', 3, 0.000),
     ('T-102', 'FC12N', 4, 24.000);

@@ -346,8 +346,11 @@ function opcionesProductos(claveSeleccionada = "") {
   ).join("");
 }
 
-function opcionesAlmacenes(nombreSeleccionado = "", mostrarPlaceholder = true) {
-  return `${mostrarPlaceholder ? '<option value="">Selecciona almacén</option>' : ""}${estadoAplicacion.catalogos.almacenes.map((elemento) =>
+function opcionesAlmacenes(nombreSeleccionado = "", mostrarPlaceholder = true, permitidos = null) {
+  const almacenes = permitidos
+    ? estadoAplicacion.catalogos.almacenes.filter((elemento) => permitidos.includes(elemento.nombre))
+    : estadoAplicacion.catalogos.almacenes;
+  return `${mostrarPlaceholder ? '<option value="">Selecciona almacén</option>' : ""}${almacenes.map((elemento) =>
     `<option value="${escaparHtml(elemento.nombre)}" ${elemento.nombre === nombreSeleccionado ? "selected" : ""}>${escaparHtml(elemento.nombre)}</option>`,
   ).join("")}`;
 }
@@ -421,8 +424,8 @@ function enlazarModalMovimiento() {
   $("#movimiento-form").onsubmit = enviarMovimiento;
 }
 
-function campoAlmacen(nombre, etiqueta, predeterminado = "") {
-  return `<label>${etiqueta}<select name="${nombre}" required>${opcionesAlmacenes(predeterminado, !predeterminado)}</select></label>`;
+function campoAlmacen(nombre, etiqueta, predeterminado = "", permitidos = null) {
+  return `<label>${etiqueta}<select name="${nombre}" required>${opcionesAlmacenes(predeterminado, !predeterminado, permitidos)}</select></label>`;
 }
 
 function camposDelMovimiento(tipo) {
@@ -439,7 +442,19 @@ function camposDelMovimiento(tipo) {
     ? '<label>Cantidad pendiente<input name="cantidad" type="number" min="0.001" step="0.001" readonly required></label>'
     : '<label>Cantidad<input name="cantidad" type="number" min="0.001" step="any" inputmode="decimal" required></label>';
   const unidad = '<label>Unidad<input name="unidad" readonly aria-label="Unidad del producto"></label>';
-  const origen = definicion.origen ? campoAlmacen("almacen_origen", "Almacén origen") : "";
+  const almacenesOrigenPermitidos = esEmbarque
+    ? ["Congelado externo"]
+    : tipo === "detector_metales"
+      ? ["Congelado interno"]
+      : null;
+  const origen = definicion.origen
+    ? campoAlmacen(
+      "almacen_origen",
+      esEmbarque ? "Almacén origen · Congelado externo" : tipo === "detector_metales" ? "Almacén · Congelado interno" : "Almacén origen",
+      esEmbarque ? "Congelado externo" : tipo === "detector_metales" ? "Congelado interno" : "",
+      almacenesOrigenPermitidos,
+    )
+    : "";
   const destino = definicion.destino !== undefined
     ? campoAlmacen("almacen_destino", "Almacén destino", definicion.destino)
     : "";

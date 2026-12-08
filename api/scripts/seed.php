@@ -16,7 +16,8 @@ try {
         ['gerencia', 'Gerencia', 'gerencia', 'gerencia123'],
     ];
     $insercionUsuario = $conexion->prepare(
-        'INSERT IGNORE INTO usuarios (nombre_usuario, nombre_visible, rol, hash_contrasena) VALUES (?, ?, ?, ?)'
+        'INSERT IGNORE INTO usuarios (nombre_usuario, nombre_visible, rol, hash_contrasena, es_demo)
+         VALUES (?, ?, ?, ?, 1)'
     );
     foreach ($usuarios as [$nombre_usuario, $nombre, $rol, $contrasena]) {
         $insercionUsuario->execute([$nombre_usuario, $nombre, $rol, password_hash($contrasena, PASSWORD_DEFAULT)]);
@@ -76,10 +77,12 @@ try {
             ['T-090', 'FREN', 'maquila_iqf', 40, 'cubetas', null, 'Congelado interno', 'MAQ-22', null, '', '2026-12-01 08:15:00'],
             ['T-101', 'FDES', 'entrada_produccion', 350, 'kg', null, 'Semi PT', '', null, '', '2026-12-01 11:40:00'],
             ['T-102', 'FC12N', 'entrada_produccion', 24, 'cubetas', null, 'Congelado interno', '', null, '', '2026-12-01 11:40:00'],
-            ['T-102', 'FC12N', 'detector_metales', 10, 'cubetas', 'Congelado interno', 'Congelado interno', '', null, '', '2026-12-01 13:00:00'],
+            ['T-102', 'FC12N', 'detector_metales', 24, 'cubetas', 'Congelado interno', 'Congelado interno', '', null, '', '2026-12-01 13:00:00'],
             ['T-101', 'FDES', 'salida_produccion', 350, 'kg', 'Semi PT', null, '', null, '', '2026-12-02 09:00:00'],
             ['T-102', 'FC12N', 'traspaso', 24, 'cubetas', 'Congelado interno', 'Congelado externo', '', null, '', '2026-12-02 10:30:00'],
-            ['T-090', 'FREN', 'embarque', 20, 'cubetas', 'Congelado interno', null, '', 'PO-305', '', '2026-12-03 08:05:00'],
+            ['T-090', 'FREN', 'detector_metales', 20, 'cubetas', 'Congelado interno', 'Congelado interno', '', null, '', '2026-12-03 07:30:00'],
+            ['T-090', 'FREN', 'traspaso', 20, 'cubetas', 'Congelado interno', 'Congelado externo', '', null, '', '2026-12-03 07:45:00'],
+            ['T-090', 'FREN', 'embarque', 20, 'cubetas', 'Congelado externo', null, '', 'PO-305', '', '2026-12-03 08:05:00'],
         ];
         $saldos = [];
         $insercionMovimiento = $conexion->prepare(

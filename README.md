@@ -56,7 +56,9 @@ Los permisos y los datos siguen protegidos por sesión y rol en la API.
 
 Para Apache, configura el `DocumentRoot` en esta carpeta y permite `.htaccess`.
 En producción, usa HTTPS, crea un usuario MySQL con permisos mínimos y define
-una contraseña fuerte fuera del repositorio.
+una contraseña fuerte fuera del repositorio. Configura también
+`ENTORNO_APLICACION=production`; el valor `local` del archivo de ejemplo habilita
+las cuentas demo y no debe usarse en un despliegue público.
 
 ## Usuarios de prueba
 
@@ -67,7 +69,13 @@ una contraseña fuerte fuera del repositorio.
 | Gerencia | `gerencia` | `gerencia123` | Consultar Kardex, órdenes no canceladas y existencias; exportar |
 
 Las contraseñas se guardan usando `password_hash()`. Cambia o elimina las cuentas
-de demostración antes de publicar una instancia real.
+de demostración antes de publicar una instancia real. Estas cuentas solo pueden
+iniciar sesión cuando `ENTORNO_APLICACION=local`; en otros entornos se rechazan
+aunque la contraseña sea correcta. Crea cuentas reales con `es_demo = 0` antes
+de desplegar.
+El inicio de sesión limita a cinco fallos por cuenta y veinte por dirección IP
+dentro de una ventana de 15 minutos. Para una base existente, aplica la migración
+`database/migrations/001_authentication_rate_limit.sql`.
 
 ## Datos de ejemplo y reglas implementadas
 
@@ -94,6 +102,10 @@ de existencias. Los movimientos guardan `fecha_movimiento` (fecha/hora operativa
 inicio o término de producción y queda vacío para la entrada de maquila IQF. El
 detector registra cantidad revisada sin modificar el saldo. Las POs se conservan
 al cancelarse; las canceladas no se ofrecen a operadores ni se muestran a gerencia.
+Para entrar a Congelado externo, la cantidad traspasada debe estar cubierta por
+un registro previo del detector en Congelado interno. Los embarques solo salen
+de Congelado externo; el servidor deriva el saldo validado del historial de
+movimientos inmutables.
 Al elegir una PO para un embarque, producto, unidad y saldo pendiente se completan
 automáticamente; solo se captura la tarima y el almacén de origen. Se embarca el
 saldo pendiente completo y el servidor lo valida bajo bloqueo de la PO. La fecha
