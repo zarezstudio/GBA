@@ -175,16 +175,6 @@ function crear_movimiento(array $usuarioActor, array $datos): array
     ) {
         throw new InvalidArgumentException('Indica una tarima válida y una llave de movimiento.');
     }
-    try {
-        $zonaHoraria = new DateTimeZone('America/Mexico_City');
-        $fechaMovimiento = new DateTimeImmutable(texto_escalar($datos, 'fecha_movimiento') ?: 'now', $zonaHoraria);
-        $fechaMovimiento = $fechaMovimiento->setTimezone($zonaHoraria);
-    } catch (Throwable) {
-        throw new InvalidArgumentException('La fecha y hora del movimiento no son válidas.');
-    }
-    $fechaMovimientoTexto = $fechaMovimiento->format('Y-m-d H:i:s');
-    $fechaProceso = in_array($tipo_movimiento, ['salida_produccion', 'entrada_produccion'], true) ? $fechaMovimientoTexto : null;
-
     $soloDestino = ['recepcion', 'maquila_iqf', 'entrada_produccion', 'ajuste_entrada'];
     $soloOrigen = ['salida_produccion', 'embarque', 'ajuste_salida'];
     if (in_array($tipo_movimiento, $soloDestino, true) && ($nombreAlmacenOrigen || !$nombreAlmacenDestino)) {
@@ -263,8 +253,18 @@ function crear_movimiento(array $usuarioActor, array $datos): array
                 "SELECT COALESCE(SUM(cantidad), 0) FROM movimientos WHERE po_folio = ? AND tipo_movimiento = 'embarque'"
             );
             $consultaSurtido->execute([$folioPO]);
-            if ((float) $consultaSurtido->fetchColumn() + $cantidad > (float) $orden['cantidad'] + 0.000001) {
-                throw new DomainException('La cantidad supera lo pendiente de surtir en la PO.');
+            $cantidadPendiente = round((float) $orden['cantidad'] - (float) $consultaSurtido->fetchColumn(), 3);
+            if ($cantidadPendiente <= 0) {
+                throw new DomainException('La PO ya no tiene saldo pendiente para embarcar.');
+            }
+            if (abs($cantidad - $cantidadPendiente) > 0.000001) {
+                throw new DomainException(
+                    sprintf(
+                        'El embarque debe cubrir el saldo pendiente completo de la PO: %s %s.',
+                        number_format($cantidadPendiente, 3, '.', ''),
+                        $orden['unidad']
+                    )
+                );
             }
         }
 
@@ -293,6 +293,11 @@ function crear_movimiento(array $usuarioActor, array $datos): array
             $saldoDestinoDespues = $saldoDestinoAntes;
         }
 
+        $fechaMovimiento = new DateTimeImmutable('now', new DateTimeZone('America/Mexico_City'));
+        $fechaMovimientoTexto = $fechaMovimiento->format('Y-m-d H:i:s');
+        $fechaProceso = in_array($tipo_movimiento, ['salida_produccion', 'entrada_produccion'], true)
+            ? $fechaMovimientoTexto
+            : null;
         $insercionMovimiento = $conexion->prepare(
             'INSERT INTO movimientos
              (clave_idempotencia, tarima, producto_clave, tipo_movimiento, cantidad, unidad,

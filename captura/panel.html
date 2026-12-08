@@ -4,10 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Capturar movimiento | GBA Alimentos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/main.css">
   <script src="/js/app.js" defer></script>
 </head>
-<body data-page="movimiento">
+<body class="app-page" data-page="movimiento">
   <header id="app-header" class="topbar"></header>
   <main class="main-content">
     <div id="toast" class="toast hidden" role="status"></div>
@@ -17,7 +21,7 @@
       <h2 id="movimiento-opciones-titulo">¿Qué movimiento vas a registrar?</h2>
       <div id="tipos-movimiento" class="movement-options"></div>
     </section>
-    <div class="notice"><strong>Importante:</strong> el sistema bloquea salidas sin saldo suficiente. El detector registra la revisión sin descontar producto. Los folios de tarima se asignan al guardar.</div>
+    <div class="notice"><strong>Importante:</strong> el sistema bloquea salidas sin saldo suficiente. El detector registra la revisión sin descontar producto. Los folios de tarima y la fecha/hora se asignan al guardar.</div>
     <dialog id="modal-movimiento" class="movement-dialog" aria-labelledby="modal-movimiento-titulo">
       <div class="movement-dialog-header">
         <div><p class="eyebrow">CAPTURA DE MOVIMIENTO</p><h2 id="modal-movimiento-titulo"></h2>
@@ -27,6 +31,7 @@
       <form id="movimiento-form" class="form-card">
         <input type="hidden" name="tipo_movimiento">
         <p id="folio-tarima-ayuda" class="folio-note hidden"></p>
+        <p class="folio-note">La fecha y hora del movimiento se asignan automáticamente al guardar.</p>
         <div id="campos-movimiento" class="form-grid"></div>
         <p id="error-movimiento" class="message error hidden" role="alert"></p>
         <div class="form-footer movement-form-footer">

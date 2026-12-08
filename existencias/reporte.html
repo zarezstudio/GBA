@@ -4,21 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Existencias | GBA Alimentos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/main.css">
   <script src="/js/app.js" defer></script>
 </head>
-<body data-page="existencias">
+<body class="app-page" data-page="existencias">
   <header id="app-header" class="topbar"></header>
   <main class="main-content">
     <div id="toast" class="toast hidden" role="status"></div>
     <div class="page-heading"><div><p class="eyebrow">INVENTARIO ACTUAL</p><h1>Existencias</h1>
       <p class="muted">Saldos disponibles por almacén, producto y tarima.</p></div>
-      <a class="button primary" href="/api/existencias.php?exportacion=excel">Exportar a Excel</a></div>
+      <a class="button primary export-button" href="/api/existencias.php?exportacion=excel">
+        <span class="material-symbols-outlined" aria-hidden="true">download</span><span>Exportar a Excel</span>
+      </a></div>
     <div id="existencias-summary" class="existencias-summary"></div>
-    <div class="card table-card"><div class="table-wrap"><table>
-      <thead><tr><th>Almacén</th><th>Tarima</th><th>Producto</th><th>Descripción</th><th>Existencia</th></tr></thead>
+    <div class="card filter-bar existencias-filters">
+      <div class="filter-field">
+        <label for="existencias-busqueda">Buscar</label>
+        <div class="search-input"><span class="material-symbols-outlined" aria-hidden="true">search</span>
+          <input id="existencias-busqueda" type="search" placeholder="Tarima, producto o descripción"></div>
+      </div>
+      <div class="filter-field">
+        <label for="existencias-almacen">Almacén</label>
+        <select id="existencias-almacen"><option value="">Todos los almacenes</option></select>
+      </div>
+      <div class="filter-field">
+        <label for="existencias-producto">Producto</label>
+        <select id="existencias-producto"><option value="">Todos los productos</option></select>
+      </div>
+      <button id="existencias-limpiar" class="button secondary" type="button">Limpiar filtros</button>
+    </div>
+    <div class="card table-card"><div class="table-wrap"><table class="existencias-table">
+      <thead><tr><th>Almacén</th><th>Tarima</th><th>Producto</th><th>Descripción</th><th class="text-right">Existencia</th></tr></thead>
       <tbody id="existencias-rows"></tbody>
-    </table></div></div>
+    </table></div><div id="existencias-pagination" class="table-pagination"></div></div>
   </main>
 </body>
 </html>

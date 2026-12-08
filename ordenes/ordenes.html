@@ -4,20 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Órdenes de compra | GBA Alimentos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/main.css">
   <script src="/js/app.js" defer></script>
 </head>
-<body data-page="ordenes">
+<body class="app-page" data-page="ordenes">
   <header id="app-header" class="topbar"></header>
   <main class="main-content">
     <div id="toast" class="toast hidden" role="status"></div>
     <div class="page-heading"><div><p class="eyebrow">PEDIDOS DE CLIENTES</p><h1>Órdenes de compra</h1>
       <p class="muted">Las salidas de embarque deben ligarse a una PO abierta.</p></div></div>
     <div id="order-crear"></div>
-    <div class="card table-card"><div class="table-wrap"><table>
-      <thead><tr><th>PO</th><th>Cliente</th><th>Producto</th><th>Pedido</th><th>Surtido</th><th>Estado</th><th id="order-actions-heading"></th></tr></thead>
+    <div class="card filter-bar order-filters">
+      <div class="filter-field">
+        <label for="orden-busqueda">Buscar orden o cliente</label>
+        <div class="search-input"><span class="material-symbols-outlined" aria-hidden="true">search</span>
+          <input id="orden-busqueda" type="search" placeholder="Folio PO o cliente"></div>
+      </div>
+      <div class="filter-field">
+        <label for="orden-producto">Producto</label>
+        <select id="orden-producto"><option value="">Todos los productos</option></select>
+      </div>
+      <div class="filter-field">
+        <label for="orden-estado">Estado</label>
+        <select id="orden-estado">
+          <option value="">Todos los estados</option>
+          <option value="Abierta">Abierta</option>
+          <option value="Surtida">Surtida</option>
+          <option value="Cancelada">Cancelada</option>
+        </select>
+      </div>
+      <button id="orden-limpiar" class="button secondary" type="button">Limpiar filtros</button>
+    </div>
+    <div class="card table-card"><div class="table-wrap"><table class="order-table">
+      <thead><tr><th>PO</th><th>Cliente</th><th>Producto</th><th>Pedido</th><th>Surtido</th><th>Estado</th><th id="order-actions-heading" class="text-right"></th></tr></thead>
       <tbody id="order-rows"></tbody>
-    </table></div></div>
+    </table></div><div id="order-pagination" class="table-pagination"></div></div>
   </main>
 </body>
 </html>

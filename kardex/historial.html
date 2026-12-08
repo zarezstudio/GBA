@@ -4,24 +4,52 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kardex | GBA Alimentos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/main.css">
   <script src="/js/app.js" defer></script>
 </head>
-<body data-page="kardex">
+<body class="app-page" data-page="kardex">
   <header id="app-header" class="topbar"></header>
   <main class="main-content">
     <div id="toast" class="toast hidden" role="status"></div>
     <div class="page-heading"><div><p class="eyebrow">TRAZABILIDAD</p><h1>Kardex</h1>
       <p class="muted">Historial inmutable de entradas, salidas y ajustes.</p></div></div>
-    <div class="card filter-bar">
-      <label>Tarima<input id="filter-tarima" placeholder="Buscar tarima"></label>
-      <label>Producto<select id="filter-producto"></select></label>
+    <div class="card filter-bar kardex-filters">
+      <div class="filter-field">
+        <label for="filter-tarima">Tarima</label>
+        <div class="search-input"><span class="material-symbols-outlined" aria-hidden="true">search</span>
+          <input id="filter-tarima" type="search" placeholder="Buscar tarima"></div>
+      </div>
+      <div class="filter-field">
+        <label for="filter-producto">Producto</label>
+        <select id="filter-producto"></select>
+      </div>
+      <div class="filter-field">
+        <label for="filter-tipo">Tipo de movimiento</label>
+        <select id="filter-tipo"><option value="">Todos los movimientos</option></select>
+      </div>
+      <div class="filter-field">
+        <label for="filter-almacen">Almacén</label>
+        <select id="filter-almacen"><option value="">Todos los almacenes</option></select>
+      </div>
+      <div class="filter-field">
+        <label for="filter-desde">Desde</label>
+        <input id="filter-desde" type="date">
+      </div>
+      <div class="filter-field">
+        <label for="filter-hasta">Hasta</label>
+        <input id="filter-hasta" type="date">
+      </div>
       <button id="clear-filters" class="button secondary" type="button">Limpiar filtros</button>
     </div>
-    <div class="card table-card"><div class="table-wrap"><table>
+    <div class="card table-card"><div class="table-wrap"><table class="kardex-table">
       <thead><tr><th>Fecha / captura</th><th>Movimiento</th><th>Tarima / producto</th><th>Origen → destino</th><th>Cantidad</th><th>Saldo después</th><th>Usuario</th></tr></thead>
       <tbody id="movimiento-rows"></tbody>
-    </table></div></div>
+    </table></div><div id="kardex-empty" class="empty-state hidden">No se encontraron movimientos con los filtros seleccionados.</div>
+      <div id="kardex-pagination" class="table-pagination"></div></div>
   </main>
 </body>
 </html>
