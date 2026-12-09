@@ -27,9 +27,8 @@ externo y 20 cubetas de `FREN` de `T-090` en Congelado interno.
 
 **Demo:** el despliegue al servidor de GoDaddy está en preparación. La URL
 pública se anunciará en el repositorio cuando termine la carga, prevista para
-el 10 de diciembre de 2026. Al momento de esta entrega todavía no hay una URL
-pública disponible. El repositorio está en
-<https://github.com/zarezstudio/GBA>. Kardex y Existencias permiten descargar
+el 10 de diciembre de 2026. Al momento de esta entrega ya hay una URL
+pública disponible es <https://gbaaliment.zarezstudio.com>. Kardex y Existencias permiten descargar
 los reportes filtrados en formato CSV o XLSX.
 
 **Mejoras posteriores:** hacer el diseño más intuitivo y simplificar el flujo de
