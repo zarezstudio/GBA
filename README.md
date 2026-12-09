@@ -49,10 +49,11 @@ HTML, JavaScript y SCSS; no requiere Composer ni paquetes de JavaScript.
    ```
 5. Abre <http://127.0.0.1:8000/>. La raíz contiene el inicio de sesión.
 
-Las páginas internas usan rutas opacas del tipo `/app/<token>`; el router las
-resuelve sin mostrar el nombre de la carpeta o de la página. El token solo
-disfraza el nombre de la ruta: **no es cifrado ni sustituye la autenticación**.
-Los permisos y los datos siguen protegidos por sesión y rol en la API.
+Las páginas internas usan rutas opacas del tipo `/app/<token>`. El servidor
+genera automáticamente un token aleatorio de 64 caracteres hexadecimales
+(256 bits) por sesión y lo regenera al iniciar sesión. El token solo disfraza
+el nombre de la ruta: **no es cifrado ni sustituye la autenticación**. Los
+permisos y los datos siguen protegidos por sesión y rol en la API.
 
 Para Apache, configura el `DocumentRoot` en esta carpeta y permite `.htaccess`.
 En producción, usa HTTPS, crea un usuario MySQL con permisos mínimos y define

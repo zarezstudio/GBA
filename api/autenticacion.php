@@ -104,7 +104,10 @@ function autenticar_usuario_con_limite(string $nombreUsuario, string $contrasena
 
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-        responder_json(['usuario' => usuario_actual()]);
+        responder_json([
+            'usuario' => usuario_actual(),
+            'rutas' => rutas_opacas_sesion(),
+        ]);
     }
     exigir_metodo('POST');
     $datos = datos_solicitud();
@@ -132,7 +135,10 @@ try {
 
     session_regenerate_id(true);
     $_SESSION['usuario'] = $usuario;
-    responder_json(['usuario' => $usuario]);
+    responder_json([
+        'usuario' => $usuario,
+        'rutas' => rutas_opacas_sesion(true),
+    ]);
 } catch (Throwable $error) {
     error_api($error);
 }

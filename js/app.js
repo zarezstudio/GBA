@@ -1,5 +1,6 @@
 const estadoAplicacion = {
   usuario: null,
+  rutas: {},
   catalogos: { productos: [], almacenes: [], ordenes: [], usuarios: [] },
   existencias: [],
   movimientos: [],
@@ -8,16 +9,6 @@ const estadoAplicacion = {
 
 let flujoAutomatizacion = null;
 let lineasAutomatizacion = [];
-
-const rutasPaginas = {
-  movimiento: "/app/6551941d943562b51e9b78c2c7d5ed9a",
-  automatizar: "/app/4bd4a8f0566d4cb699c5681b89a740d2",
-  kardex: "/app/bf0881e6371756482a53129d67c44bf0",
-  existencias: "/app/994a9dc9d43433153fb6cfab9cc452de",
-  ordenes: "/app/bb7e9c485827654233470f0f7af954d4",
-  catalogos: "/app/decc25d702fdd38935be0f9b1412e581",
-  carga: "/app/c6de3ec324aa4186b249e9679f195fe0",
-};
 
 const nombresPaginas = {
   movimiento: "Captura",
@@ -271,7 +262,7 @@ function notificar(mensaje, tipo = "success") {
 function paginasPermitidas() {
   if (estadoAplicacion.usuario.rol === "operador") return ["movimiento", "automatizar"];
   if (estadoAplicacion.usuario.rol === "gerencia") return ["kardex", "existencias", "ordenes"];
-  return Object.keys(rutasPaginas);
+  return Object.keys(nombresPaginas);
 }
 
 function paginaInicial() {
@@ -283,11 +274,11 @@ function renderizarEncabezado() {
   const paginaActiva = document.body.dataset.page;
   const ocultarAyudas = document.body.classList.contains("ocultar-ayudas");
   const enlaces = paginasPermitidas().map((pagina) =>
-    `<a class="menu-link ${pagina === paginaActiva ? "activo" : ""}" href="${rutasPaginas[pagina]}"
+    `<a class="menu-link ${pagina === paginaActiva ? "activo" : ""}" href="${estadoAplicacion.rutas[pagina]}"
       ${pagina === paginaActiva ? 'aria-current="page"' : ""}>${nombresPaginas[pagina]}</a>`,
   ).join("");
   $("#app-header").innerHTML = `
-    <a class="brand" href="${rutasPaginas[paginaInicial()]}" aria-label="GBA Alimentos, ir al inicio">
+    <a class="brand" href="${estadoAplicacion.rutas[paginaInicial()]}" aria-label="GBA Alimentos, ir al inicio">
       <img class="brand-logo" src="/img/gba-alimentos-logo.png" alt="GBA Alimentos"></a>
     <div class="header-tools">
       <div class="account">
@@ -1739,9 +1730,10 @@ async function inicializarPagina() {
       $("#eye-slash").classList.toggle("hidden", mostrar);
     });
     const sesion = await solicitudApi("/api/autenticacion.php");
+    estadoAplicacion.rutas = sesion.rutas;
     if (sesion.usuario) {
       estadoAplicacion.usuario = sesion.usuario;
-      location.href = rutasPaginas[paginaInicial()];
+      location.href = estadoAplicacion.rutas[paginaInicial()];
     }
     $("#login-form").addEventListener("submit", async (evento) => {
       evento.preventDefault();
@@ -1753,7 +1745,8 @@ async function inicializarPagina() {
           body: JSON.stringify({ ...datos, accion: "login" }),
         });
         estadoAplicacion.usuario = resultado.usuario;
-        location.href = rutasPaginas[paginaInicial()];
+        estadoAplicacion.rutas = resultado.rutas;
+        location.href = estadoAplicacion.rutas[paginaInicial()];
       } catch (error) {
         $("#login-error").textContent = error.message;
         $("#login-error").classList.remove("hidden");
@@ -1767,8 +1760,9 @@ async function inicializarPagina() {
     return;
   }
   estadoAplicacion.usuario = sesion.usuario;
+  estadoAplicacion.rutas = sesion.rutas;
   if (!paginasPermitidas().includes(pagina)) {
-    location.href = rutasPaginas[paginaInicial()];
+    location.href = estadoAplicacion.rutas[paginaInicial()];
     return;
   }
   document.body.classList.toggle(
