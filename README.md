@@ -40,8 +40,8 @@ calidad: **no descuenta producto de la tarima**.
 - **Preparar pedidos:** crear órdenes de compra y asociar cada embarque con la
   PO correspondiente.
 - **Administrar catálogos:** mantener productos, almacenes y usuarios.
-- **Exportar:** abrir la vista previa de Kardex o Existencias y descargar el
-  reporte en CSV, que puede abrirse con Excel.
+- **Exportar:** abrir la vista previa de Kardex o Existencias, elegir `.xlsx` o
+  `.csv` y descargar el reporte filtrado.
 - **Cargar información:** importar archivos CSV/XLSX o una hoja de Google Sheets
   pública desde la sección Carga de datos.
 
@@ -78,15 +78,67 @@ El proyecto incluye productos, almacenes, órdenes y movimientos de ejemplo en
 uses como inventario real. Las cuentas de prueba solo funcionan con
 `ENTORNO_APLICACION=local` y no deben habilitarse en un sitio público.
 
+## Instalar desde cero en macOS
+
+Necesitas PHP 8.1 o superior, MySQL 8.0.16 o superior y Git. PHP debe tener
+habilitadas las extensiones `pdo_mysql`, `session` y `zip`. Para importar XLSX
+o Google Sheets también se necesitan `dom` y `curl`.
+
+1. Clona el repositorio y entra a la carpeta:
+
+   ```bash
+   git clone https://github.com/zarezstudio/GBA.git
+   cd GBA
+   ```
+
+2. Con MySQL iniciado, importa el esquema y los datos de demostración en una
+   base nueva:
+
+   ```bash
+   mysql -u root -p < database/kardex_gba_completo.sql
+   ```
+
+   El archivo crea la base `kardex_gba`. No lo ejecutes sobre una base existente:
+   incluye usuarios, órdenes y movimientos de ejemplo.
+3. Crea tu configuración local y abre `.env` para ajustar los datos de MySQL:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Comprueba que `ENTORNO_APLICACION=local`, `BD_NOMBRE=kardex_gba` y que
+   `BD_USUARIO` y `BD_CONTRASENA` correspondan a tu instalación de MySQL. No
+   compartas ni subas `.env`.
+4. Desde la raíz del proyecto, inicia el servidor local:
+
+   ```bash
+   php -S 127.0.0.1:8000 router.php
+   ```
+
+5. Abre <http://127.0.0.1:8000/> e inicia sesión con una de estas cuentas:
+
+   | Perfil | Usuario | Contraseña |
+   |---|---|---|
+   | Operador | `operador` | `operador123` |
+   | Supervisor | `supervisor` | `supervisor123` |
+   | Gerencia | `gerencia` | `gerencia123` |
+
+Para comprobar el ejemplo, intenta embarcar 30 cubetas de `T-102`: debe
+rechazarse porque solo existen 24. Detén el servidor con `Ctrl+C` al terminar.
+
 ## Publicar en la web
 
 El sistema requiere **PHP y MySQL**; no funciona en un servicio estático como
 GitHub Pages.
 
-1. Usa un hosting con PHP 8.1 o superior (extensiones `pdo_mysql` y `session`),
-   MySQL 8.0.16 o superior, HTTPS y Apache con `mod_rewrite` habilitado.
-   Para importar archivos XLSX o Google Sheets también se requieren `zip`,
-   `dom` y `curl`.
+La demo se está preparando para desplegarse en GoDaddy. La URL pública se
+publicará en este repositorio cuando termine la carga, prevista para el 10 de
+diciembre de 2026.
+
+1. Usa un hosting con PHP 8.1 o superior (extensiones `pdo_mysql`, `session` y
+   `zip`), MySQL 8.0.16 o superior, HTTPS y Apache con `mod_rewrite` habilitado.
+   Para importar archivos XLSX o Google Sheets también se requieren `dom` y
+   `curl`.
 2. Sube los archivos del proyecto a la raíz del dominio, donde queden
    `index.html`, `router.php` y `.htaccess`.
 3. Crea una base de datos y configura las credenciales en `.env`, a partir de
@@ -105,3 +157,68 @@ GitHub Pages.
 Los detalles de configuración dependen del proveedor de hosting. `.htaccess`
 protege carpetas internas y configura las rutas de las páginas; el archivo
 `.env` debe permanecer privado.
+
+## Modelo de datos y normalización
+
+La base de datos es relacional. El esquema y sus restricciones ejecutables
+están en `database/kardex_gba_completo.sql`; el diagrama visual de entidades y
+relaciones queda pendiente de elaborar. El modelo tiene **7 tablas del núcleo
+del Kardex** y **3 tablas auxiliares**.
+
+#### Tablas del núcleo del Kardex (7)
+
+| Tabla | Propósito y relaciones principales |
+|---|---|
+| `usuarios` | Guarda nombre de acceso, nombre visible, rol y hash de contraseña. |
+| `productos` | Catálogo de clave, descripción, corte, medida, azúcar, presentación y unidad. |
+| `almacenes` | Catálogo de los cuatro almacenes. |
+| `ordenes_compra` | Pedidos de clientes; cada orden apunta a un producto y conserva su estado. |
+| `existencias` | Saldo actual por tarima. La restricción única de `tarima` limita cada tarima a un solo registro y almacén. |
+| `movimientos` | Kardex inmutable con producto, usuario, almacenes, PO, fechas, cantidades y saldos antes/después. |
+| `procesos_produccion` | Une el movimiento de salida con su movimiento de entrada, si la producción terminó. |
+
+#### Tablas auxiliares (3)
+
+| Tabla | Propósito |
+|---|---|
+| `secuencias_folios` | Conserva los últimos consecutivos para generar folios de tarimas y órdenes de compra. |
+| `autenticacion_intentos` | Registra intentos y bloqueos temporales de acceso. |
+| `lineas_automatizacion` | Guarda el avance de los flujos guiados por usuario; el detalle de ejecuciones se conserva como JSON. |
+
+Las relaciones se protegen con claves foráneas: productos se vinculan con
+órdenes, existencias y movimientos; usuarios con movimientos y líneas
+automatizadas; almacenes con saldos y rutas de movimientos; y las órdenes con
+sus embarques. Los procesos de producción enlazan movimientos de salida y
+entrada.
+
+El núcleo de catálogos y operación separa entidades y evita repetir sus datos
+descriptivos, con una organización conceptual cercana a tercera forma normal
+(3FN). No se afirma que cada dato esté estrictamente normalizado: `movimientos`
+conserva unidad y saldos históricos como evidencia de auditoría, mientras
+`lineas_automatizacion` mantiene el detalle variable de ejecución en JSON.
+Estas decisiones son deliberadas para conservar trazabilidad y el estado del
+flujo.
+
+### Restricciones `CHECK`
+
+MySQL aplica estas restricciones además de las validaciones del servidor:
+
+| Tabla | Restricciones | Qué comprueban |
+|---|---|---|
+| `secuencias_folios` | `chk_secuencia_folio_no_negativa` | El consecutivo no es negativo. |
+| `usuarios` | `chk_usuario_nombre`, `chk_usuario_nombre_visible` | Los nombres obligatorios no están vacíos. |
+| `autenticacion_intentos` | `chk_autenticacion_fallos` | El contador de fallos no es negativo. |
+| `productos` | `chk_producto_descripcion`, `chk_producto_presentacion`, `chk_producto_unidad` | Los datos requeridos del producto no están vacíos. |
+| `almacenes` | `chk_almacen_nombre` | El nombre del almacén no está vacío. |
+| `ordenes_compra` | `chk_orden_cantidad`, `chk_orden_cliente` | La cantidad es positiva y el cliente no está vacío. |
+| `existencias` | `chk_existencia_no_negativa`, `chk_existencia_tarima` | El saldo no es negativo y la tarima no está vacía. |
+| `movimientos` | `chk_movimiento_cantidad`, `chk_movimiento_idempotencia`, `chk_movimiento_tarima`, `chk_movimiento_rutas`, `chk_movimiento_orden`, `chk_movimiento_referencia`, `chk_movimiento_motivo_ajuste`, `chk_movimiento_hora_proceso`, `chk_movimiento_saldos_no_negativos`, `chk_movimiento_saldo_origen`, `chk_movimiento_saldo_destino` | Cantidad positiva; clave y tarima presentes; ruta válida para el tipo; PO solo en embarques; referencia en recepción/maquila; motivo en ajustes; horas y saldos coherentes. |
+| `procesos_produccion` | `chk_proceso_movimientos`, `chk_proceso_estado` | La salida no es la misma que la entrada y el estado coincide con que exista una entrada. |
+| `lineas_automatizacion` | `chk_linea_automatizacion_paso` | El paso actual no es negativo. |
+
+El SQL también usa claves foráneas y restricciones `UNIQUE` para impedir
+duplicados, y triggers que bloquean la edición o eliminación de movimientos y
+la eliminación de órdenes de compra. En los movimientos, los checks de ruta y
+saldos también garantizan que el detector de metales no reste producto y que
+las entradas, salidas y traspasos reflejen correctamente sus cantidades. Se
+requiere MySQL 8.0.16 o superior para que se apliquen las restricciones `CHECK`.

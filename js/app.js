@@ -1220,6 +1220,27 @@ function filaKardex(elemento) {
     <td class="kardex-balance">${saldo}</td><td>${escaparHtml(elemento.usuario_nombre)}</td></tr>`;
 }
 
+function configurarEnlaceExportacion(selectorFormato, selectorEnlace, endpoint, filtros) {
+    const formato = $(selectorFormato);
+    const enlace = $(selectorEnlace);
+    const etiqueta = enlace.querySelector("[data-export-label]");
+    const actualizar = () => {
+      const parametros = new URLSearchParams({
+        exportacion: "excel",
+        formato: formato.value,
+      });
+      filtros.forEach(([nombre, selector]) => {
+        const valor = $(selector).value.trim();
+        if (valor) parametros.set(nombre, valor);
+      });
+      enlace.href = `${endpoint}?${parametros}`;
+      etiqueta.textContent = `Descargar .${formato.value}`;
+    };
+    formato.addEventListener("change", actualizar);
+    actualizar();
+    return actualizar;
+}
+
 function renderizarKardex() {
   $("#filter-producto").innerHTML = `<option value="">Todos los productos</option>${opcionesProductos()}`;
   $("#filter-tipo").innerHTML = `<option value="">Todos los movimientos</option>${Object.entries(etiquetasTipos)
@@ -1245,42 +1266,9 @@ function renderizarKardex() {
     });
     const totalPaginas = Math.max(1, Math.ceil(filasFiltradas.length / REGISTROS_POR_PAGINA));
     pagina = Math.min(pagina, totalPaginas);
-<<<<<<< HEAD
-    $("#movimiento-rows").innerHTML = registrosDePagina(filas, pagina).map((elemento) => {
-      let saldo;
-      const almacenOrigen = elemento.tipo_movimiento === "entrada_produccion"
-        ? "Producción"
-        : elemento.tipo_movimiento === "recepcion"
-          ? "Recepción"
-          : elemento.almacen_origen || "—";
-      const almacenDestino = elemento.tipo_movimiento === "salida_produccion"
-        ? "Producción"
-        : elemento.almacen_destino || "—";
-      if (elemento.tipo_movimiento === "traspaso") {
-        saldo = `<div>${escaparHtml(elemento.almacen_origen)}: ${formatearCantidad(elemento.saldo_origen_despues)}</div>
-          <div>${escaparHtml(elemento.almacen_destino)}: ${formatearCantidad(elemento.saldo_destino_despues)}</div>`;
-      } else if (elemento.saldo_origen_despues !== null) {
-        saldo = `${formatearCantidad(elemento.saldo_origen_despues)} ${escaparHtml(elemento.unidad)}`;
-      } else {
-        saldo = `${formatearCantidad(elemento.saldo_destino_despues)} ${escaparHtml(elemento.unidad)}`;
-      }
-      return `<tr class="kardex-row">
-        <td class="kardex-date">${formatearFecha(elemento.fecha_movimiento)}<small>Capturado ${formatearFecha(elemento.fecha_captura)}</small></td>
-        <td><span class="tipo_movimiento-tag tipo-${escaparHtml(elemento.tipo_movimiento)}">${escaparHtml(etiquetasTipos[elemento.tipo_movimiento] || elemento.tipo_movimiento)}</span>
-          ${elemento.referencia ? `<small>Ref. ${escaparHtml(elemento.referencia)}</small>` : ""}
-          ${elemento.motivo ? `<small>${escaparHtml(elemento.motivo)}</small>` : ""}</td>
-        <td><strong class="kardex-tarima">${escaparHtml(elemento.tarima)}</strong><small>${escaparHtml(elemento.producto_clave)} · ${escaparHtml(elemento.producto)}</small></td>
-        <td>${escaparHtml(almacenOrigen)} <span class="arrow">→</span> ${escaparHtml(almacenDestino)}</td>
-        <td class="kardex-quantity">${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}${elemento.tipo_movimiento === "detector_metales" ? "<small>Sin descuento</small>" : ""}</td>
-        <td class="kardex-balance">${saldo}</td><td>${escaparHtml(elemento.usuario_nombre)}</td></tr>`;
-    }).join("");
-    $("#kardex-empty").classList.toggle("hidden", filas.length > 0);
-    renderizarPaginacion("#kardex-pagination", filas.length, pagina, (nuevaPagina) => {
-=======
     $("#movimiento-rows").innerHTML = registrosDePagina(filasFiltradas, pagina).map(filaKardex).join("");
     $("#kardex-empty").classList.toggle("hidden", filasFiltradas.length > 0);
     renderizarPaginacion("#kardex-pagination", filasFiltradas.length, pagina, (nuevaPagina) => {
->>>>>>> pruebas_y_cambios
       pagina = nuevaPagina;
       actualizarTabla();
     });
@@ -1303,6 +1291,19 @@ function renderizarKardex() {
   };
   actualizarTabla();
   const dialogoReporte = $("#modal-reporte-kardex");
+  const actualizarEnlaceExportacion = configurarEnlaceExportacion(
+    "#formato-reporte-kardex",
+    "#descargar-reporte-kardex",
+    "/api/historial.php",
+    [
+      ["tarima", "#filter-tarima"],
+      ["producto_clave", "#filter-producto"],
+      ["tipo_movimiento", "#filter-tipo"],
+      ["almacen", "#filter-almacen"],
+      ["desde", "#filter-desde"],
+      ["hasta", "#filter-hasta"],
+    ],
+  );
   $("#abrir-reporte-kardex").onclick = () => {
     const limiteVistaPrevia = 100;
     const filasVistaPrevia = filasFiltradas.slice(0, limiteVistaPrevia);
@@ -1313,19 +1314,7 @@ function renderizarKardex() {
     $("#nota-reporte-kardex").textContent = filasFiltradas.length > limiteVistaPrevia
       ? `Vista previa de ${limiteVistaPrevia} registros. La descarga incluye hasta 10,000 movimientos coincidentes.`
       : "La descarga incluye los movimientos que coinciden con los filtros actuales.";
-    const filtros = new URLSearchParams();
-    [
-      ["tarima", $("#filter-tarima").value.trim()],
-      ["producto_clave", $("#filter-producto").value],
-      ["tipo_movimiento", $("#filter-tipo").value],
-      ["almacen", $("#filter-almacen").value],
-      ["desde", $("#filter-desde").value],
-      ["hasta", $("#filter-hasta").value],
-    ].forEach(([nombre, valor]) => {
-      if (valor) filtros.set(nombre, valor);
-    });
-    const query = filtros.toString();
-    $("#descargar-reporte-kardex").href = `/api/historial.php?exportacion=excel${query ? `&${query}` : ""}`;
+    actualizarEnlaceExportacion();
     dialogoReporte.showModal();
   };
   $("#cerrar-reporte-kardex").onclick = () => dialogoReporte.close();
@@ -1397,6 +1386,16 @@ function renderizarExistencias() {
   };
   actualizarTabla();
   const dialogoReporte = $("#modal-reporte-existencias");
+  const actualizarEnlaceExportacion = configurarEnlaceExportacion(
+    "#formato-reporte-existencias",
+    "#descargar-reporte-existencias",
+    "/api/existencias.php",
+    [
+      ["busqueda", "#existencias-busqueda"],
+      ["almacen", "#existencias-almacen"],
+      ["producto_clave", "#existencias-producto"],
+    ],
+  );
   $("#abrir-reporte-existencias").onclick = () => {
     const limiteVistaPrevia = 100;
     const filasVistaPrevia = filasFiltradas.slice(0, limiteVistaPrevia);
@@ -1410,17 +1409,7 @@ function renderizarExistencias() {
     $("#nota-reporte-existencias").textContent = filasFiltradas.length > limiteVistaPrevia
       ? `Vista previa de ${limiteVistaPrevia} tarimas. La descarga incluirá todos los resultados filtrados.`
       : "La descarga incluirá las existencias que coinciden con los filtros actuales.";
-    const filtros = new URLSearchParams();
-    [
-      ["busqueda", $("#existencias-busqueda").value.trim()],
-      ["almacen", $("#existencias-almacen").value],
-      ["producto_clave", $("#existencias-producto").value],
-    ].forEach(([nombre, valor]) => {
-      if (valor) filtros.set(nombre, valor);
-    });
-    const query = filtros.toString();
-    $("#descargar-reporte-existencias").href =
-      `/api/existencias.php?exportacion=excel${query ? `&${query}` : ""}`;
+    actualizarEnlaceExportacion();
     dialogoReporte.showModal();
   };
   $("#cerrar-reporte-existencias").onclick = () => dialogoReporte.close();

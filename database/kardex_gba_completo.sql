@@ -215,7 +215,7 @@ START TRANSACTION;
 INSERT INTO usuarios (id, nombre_usuario, nombre_visible, rol, hash_contrasena, es_demo) VALUES
     (1, 'operador', 'Operador de planta', 'operador', '$2y$12$iCdxkt281tmDuC5fGkU/.eyL4D/yj9zQDGHHIR4dW3aoxkLogNxl2', 1),
     (2, 'supervisor', 'Supervisor de almacén', 'supervisor', '$2y$12$coxPirDvuPSs0oRelVOuwek3afo2kxZGPg2AcyiLWx1MhaisIipQq', 1),
-    (3, 'gerencia', 'Gerencia', 'gerencia', '$2y$12$9R5KHi2shnqXNopqQeFPOctkWNm14ETaqYuugJ14LD.g8C2VBsw.', 1);
+    (3, 'gerencia', 'Gerencia', 'gerencia', '$2y$12$bRN75GcBvwQCmRFyd6oDOOF.C.GM.veAgI39tS5tofGmc4jlP1eR.', 1);
 
 INSERT INTO productos (clave, descripcion, corte, medida, azucar, presentacion, unidad) VALUES
     ('FRESCA', 'Fresa fresca recibida', 'Fresca', 'kg', 'Sin azúcar', 'Granel', 'kg'),
@@ -281,11 +281,7 @@ INSERT INTO procesos_produccion (id, movimiento_salida_id, movimiento_entrada_id
     (2, 7, NULL, 'Pendiente');
 
 INSERT INTO existencias (tarima, producto_clave, almacen_id, cantidad) VALUES
-    ('T-001', 'FRESCA', 1, 0.000),
     ('T-090', 'FREN', 3, 20.000),
-    ('T-090', 'FREN', 4, 0.000),
-    ('T-101', 'FDES', 2, 0.000),
-    ('T-102', 'FC12N', 3, 0.000),
     ('T-102', 'FC12N', 4, 24.000);
 
 INSERT INTO secuencias_folios (tipo, ultimo_numero) VALUES

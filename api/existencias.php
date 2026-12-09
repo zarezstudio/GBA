@@ -13,6 +13,29 @@ try {
     ];
     $filas = listar_existencias(array_filter($filtros, static fn(string $valor): bool => $valor !== ''));
     if (($_GET['exportacion'] ?? '') === 'excel') {
+        $formato = strtolower(trim((string) ($_GET['formato'] ?? 'csv')));
+        if (!in_array($formato, ['csv', 'xlsx'], true)) {
+            throw new InvalidArgumentException('El formato debe ser CSV o XLSX.');
+        }
+        if ($formato === 'xlsx') {
+            $filasXlsx = array_map(
+                static fn(array $fila): array => [
+                    $fila['tarima'],
+                    $fila['producto_clave'],
+                    $fila['producto'],
+                    $fila['almacen'],
+                    (float) $fila['cantidad'],
+                    $fila['unidad'],
+                ],
+                $filas
+            );
+            exportar_xlsx(
+                'existencias-' . date('Y-m-d') . '.xlsx',
+                ['Tarima', 'Clave', 'Producto', 'Almacén', 'Existencia', 'Unidad'],
+                $filasXlsx
+            );
+        }
+
         header_remove('Content-Type');
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="existencias-' . date('Y-m-d') . '.csv"');

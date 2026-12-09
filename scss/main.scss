@@ -222,6 +222,9 @@ textarea { resize: vertical; }
 .report-summary, .report-note { font-size: .82rem; }
 .report-note { margin: .75rem 0 0; }
 .report-dialog .movement-form-footer { background: $white; bottom: 0; padding-top: .75rem; position: sticky; z-index: 1; }
+.report-export-controls { align-items: flex-end; gap: .75rem; }
+.report-export-controls label { flex: 0 1 11rem; min-width: 8rem; }
+.report-export-controls select { min-width: 0; }
 .folio-note { background: #edf4ef; border-radius: 7px; color: #42584a; font-size: .78rem; line-height: 1.5; margin: 0 0 1rem; padding: .7rem .85rem; }
 .movement-stock-hint { color: $muted; font-size: .78rem; line-height: 1.45; margin: -.5rem 0 0; }
 .production-variance { display: grid; gap: .75rem; }
@@ -475,6 +478,7 @@ td {
   .workflow-path-options { grid-column: 2; grid-template-columns: 1fr; }
   .form-footer { align-items: stretch; flex-direction: column; .button { width: 100%; } }
   .movement-form-footer { flex-direction: row; .button { width: auto; } }
+  .report-export-controls { gap: .5rem; label { flex: 1; min-width: 0; } .button { width: auto; } }
   .kardex-filters, .existencias-filters, .order-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kardex-filters .filter-field,
   .existencias-filters .filter-field:first-child,

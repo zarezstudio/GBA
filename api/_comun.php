@@ -3,6 +3,114 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config/bootstrap.php';
 
+function exportar_xlsx(string $nombreArchivo, array $encabezados, array $filas): never
+{
+    if (!class_exists(ZipArchive::class)) {
+        responder_json(['error' => 'La exportación XLSX requiere habilitar la extensión PHP zip.'], 501);
+    }
+
+    $archivoTemporal = tempnam(sys_get_temp_dir(), 'gba-xlsx-');
+    if ($archivoTemporal === false) {
+        throw new RuntimeException('No se pudo preparar el archivo XLSX.');
+    }
+
+    $zip = new ZipArchive();
+    $resultado = $zip->open($archivoTemporal, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+    if ($resultado !== true) {
+        unlink($archivoTemporal);
+        throw new RuntimeException('No se pudo crear el archivo XLSX.');
+    }
+
+    $filasHoja = array_merge([$encabezados], $filas);
+    $contenidoFilas = [];
+    foreach ($filasHoja as $indiceFila => $fila) {
+        $celdas = [];
+        foreach (array_values($fila) as $indiceColumna => $valor) {
+            $referencia = numero_columna_excel($indiceColumna + 1) . ($indiceFila + 1);
+            if (is_int($valor) || (is_float($valor) && is_finite($valor))) {
+                $celdas[] = sprintf(
+                    '<c r="%s"><v>%.15g</v></c>',
+                    $referencia,
+                    $valor
+                );
+                continue;
+            }
+
+            $texto = $valor === null ? '' : (string) $valor;
+            $texto = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $texto) ?? '';
+            $texto = htmlspecialchars($texto, ENT_QUOTES | ENT_XML1, 'UTF-8');
+            $celdas[] = sprintf(
+                '<c r="%s" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>',
+                $referencia,
+                $texto
+            );
+        }
+        $contenidoFilas[] = sprintf(
+            '<row r="%d">%s</row>',
+            $indiceFila + 1,
+            implode('', $celdas)
+        );
+    }
+
+    $archivos = [
+        '[Content_Types].xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            . '</Types>',
+        '_rels/.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            . '</Relationships>',
+        'xl/workbook.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            . 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<sheets><sheet name="Reporte" sheetId="1" r:id="rId1"/></sheets>'
+            . '</workbook>',
+        'xl/_rels/workbook.xml.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+            . '</Relationships>',
+        'xl/worksheets/sheet1.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+            . implode('', $contenidoFilas)
+            . '</sheetData></worksheet>',
+    ];
+
+    foreach ($archivos as $ruta => $contenido) {
+        if (!$zip->addFromString($ruta, $contenido)) {
+            $zip->close();
+            unlink($archivoTemporal);
+            throw new RuntimeException('No se pudo escribir el archivo XLSX.');
+        }
+    }
+    if (!$zip->close()) {
+        unlink($archivoTemporal);
+        throw new RuntimeException('No se pudo finalizar el archivo XLSX.');
+    }
+
+    $nombreArchivo = basename($nombreArchivo);
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $nombreArchivo . '"');
+    header('Content-Length: ' . filesize($archivoTemporal));
+    readfile($archivoTemporal);
+    unlink($archivoTemporal);
+    exit;
+}
+
+function numero_columna_excel(int $numero): string
+{
+    $columna = '';
+    while ($numero > 0) {
+        $resto = ($numero - 1) % 26;
+        $columna = chr(65 + $resto) . $columna;
+        $numero = intdiv($numero - 1, 26);
+    }
+    return $columna;
+}
+
 function listar_existencias(array $filtros = []): array
 {
     $condiciones = ['i.cantidad > 0'];
@@ -654,6 +762,7 @@ function crear_movimiento(array $usuarioActor, array $datos): array
             throw new DomainException('El movimiento no corresponde al primer paso de esta línea.');
         }
     }
+
     if (!$lineaIndicada && $caminoAutomatizacion !== '') {
         throw new InvalidArgumentException('La selección de camino requiere una línea automatizada.');
     }

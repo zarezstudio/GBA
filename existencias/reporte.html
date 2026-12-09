@@ -59,9 +59,15 @@
         </table>
       </div>
       <p id="nota-reporte-existencias" class="muted report-note"></p>
-      <div class="form-footer movement-form-footer">
-        <a id="descargar-reporte-existencias" class="button primary" href="/api/existencias.php?exportacion=excel">
-          <span class="material-symbols-outlined" aria-hidden="true">download</span><span>Exportar a Excel</span>
+      <div class="form-footer movement-form-footer report-export-controls">
+        <label for="formato-reporte-existencias">Formato
+          <select id="formato-reporte-existencias">
+            <option value="xlsx" selected>Excel (.xlsx)</option>
+            <option value="csv">CSV (.csv)</option>
+          </select>
+        </label>
+        <a id="descargar-reporte-existencias" class="button primary" href="/api/existencias.php?exportacion=excel&formato=xlsx">
+          <span class="material-symbols-outlined" aria-hidden="true">download</span><span data-export-label>Descargar .xlsx</span>
         </a>
       </div>
     </dialog>
