@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Kardex GBA Alimentos
 
 Módulo web de inventario por tarima y almacén. Está construido con PHP, MySQL,
@@ -267,3 +268,7 @@ documentación y revisión de casos de prueba. El candidato debe revisar el
 código, probarlo en su propia base local y poder explicar el flujo de
 autorización, la transacción de inventario y los saldos del Kardex durante la
 presentación.
+=======
+# GBA
+Sistema de prueba para GBA Alimentos
+>>>>>>> origin/main
