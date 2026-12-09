@@ -25,6 +25,7 @@ try {
     $puedeConsultar = $usuario['rol'] !== 'operador';
     responder_json([
         'usuario' => $usuario,
+        'rutas' => rutas_opacas_sesion(),
         'catalogos' => $catalogos,
         'existencias' => $puedeConsultar ? listar_existencias() : [],
         'movimientos' => $puedeConsultar ? listar_movimientos() : [],

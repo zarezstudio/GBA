@@ -6,7 +6,12 @@ iniciar_api();
 try {
     exigir_metodo('GET');
     exigir_rol(['supervisor', 'gerencia']);
-    $filas = listar_existencias();
+    $filtros = [
+        'busqueda' => trim((string) ($_GET['busqueda'] ?? '')),
+        'almacen' => trim((string) ($_GET['almacen'] ?? '')),
+        'producto_clave' => strtoupper(trim((string) ($_GET['producto_clave'] ?? ''))),
+    ];
+    $filas = listar_existencias(array_filter($filtros, static fn(string $valor): bool => $valor !== ''));
     if (($_GET['exportacion'] ?? '') === 'excel') {
         header_remove('Content-Type');
         header('Content-Type: text/csv; charset=utf-8');

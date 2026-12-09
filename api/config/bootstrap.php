@@ -2,21 +2,14 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/database.php';
+require_once __DIR__ . '/rutas.php';
 
 function iniciar_api(): void
 {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
-    if (session_status() !== PHP_SESSION_ACTIVE) {
-        session_set_cookie_params([
-            'httponly' => true,
-            'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
-            'samesite' => 'Strict',
-            'path' => '/',
-        ]);
-        session_start();
-    }
+    iniciar_sesion_aplicacion();
 }
 
 function responder_json(array $datos, int $estado = 200): never

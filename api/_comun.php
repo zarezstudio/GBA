@@ -3,16 +3,33 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config/bootstrap.php';
 
-function listar_existencias(): array
+function listar_existencias(array $filtros = []): array
 {
-    $consultaSql = 'SELECT i.tarima, p.clave AS producto_clave, p.descripcion AS producto,
-                   w.nombre AS almacen, i.cantidad, p.unidad
-            FROM existencias i
-            JOIN productos p ON p.clave = i.producto_clave
-            JOIN almacenes w ON w.id = i.almacen_id
-            WHERE i.cantidad > 0
-            ORDER BY w.nombre, p.clave, i.tarima';
-    return conexion_bd()->query($consultaSql)->fetchAll();
+    $condiciones = ['i.cantidad > 0'];
+    $valores = [];
+    if ($filtros['busqueda'] ?? '') {
+        $condiciones[] = 'LOCATE(LOWER(?), LOWER(CONCAT_WS(\' \', i.tarima, p.clave, p.descripcion))) > 0';
+        $valores[] = $filtros['busqueda'];
+    }
+    if ($filtros['almacen'] ?? '') {
+        $condiciones[] = 'w.nombre = ?';
+        $valores[] = $filtros['almacen'];
+    }
+    if ($filtros['producto_clave'] ?? '') {
+        $condiciones[] = 'p.clave = ?';
+        $valores[] = $filtros['producto_clave'];
+    }
+    $consulta = conexion_bd()->prepare(
+        'SELECT i.tarima, p.clave AS producto_clave, p.descripcion AS producto,
+                w.nombre AS almacen, i.cantidad, p.unidad
+         FROM existencias i
+         JOIN productos p ON p.clave = i.producto_clave
+         JOIN almacenes w ON w.id = i.almacen_id
+         WHERE ' . implode(' AND ', $condiciones) . '
+         ORDER BY w.nombre, p.clave, i.tarima'
+    );
+    $consulta->execute($valores);
+    return $consulta->fetchAll();
 }
 
 function listar_tarimas_disponibles(string $nombreAlmacen, bool $permitirDuplicadas = false): array
@@ -73,6 +90,32 @@ function listar_movimientos(array $filtros = []): array
         $condiciones[] = 'm.producto_clave = ?';
         $valores[] = $filtros['producto_clave'];
     }
+    if ($filtros['tipo_movimiento'] ?? '') {
+        $condiciones[] = 'm.tipo_movimiento = ?';
+        $valores[] = $filtros['tipo_movimiento'];
+    }
+    if ($filtros['almacen'] ?? '') {
+        $condiciones[] = '(origen.nombre = ? OR destino.nombre = ?)';
+        $valores[] = $filtros['almacen'];
+        $valores[] = $filtros['almacen'];
+    }
+    foreach (['desde', 'hasta'] as $campoFecha) {
+        $fecha = $filtros[$campoFecha] ?? '';
+        if ($fecha === '') {
+            continue;
+        }
+        $fechaValida = DateTimeImmutable::createFromFormat('!Y-m-d', $fecha);
+        if (!$fechaValida || $fechaValida->format('Y-m-d') !== $fecha) {
+            throw new InvalidArgumentException("La fecha '{$campoFecha}' no es válida.");
+        }
+        if ($campoFecha === 'desde') {
+            $condiciones[] = 'm.fecha_movimiento >= ?';
+            $valores[] = $fecha . ' 00:00:00';
+        } else {
+            $condiciones[] = 'm.fecha_movimiento < DATE_ADD(?, INTERVAL 1 DAY)';
+            $valores[] = $fecha . ' 00:00:00';
+        }
+    }
     $condicionSql = $condiciones ? 'WHERE ' . implode(' AND ', $condiciones) : '';
     $consulta = conexion_bd()->prepare(
         "SELECT m.id, m.tarima, m.producto_clave, p.descripcion AS producto,
@@ -88,7 +131,7 @@ function listar_movimientos(array $filtros = []): array
          LEFT JOIN almacenes destino ON destino.id = m.almacen_destino_id
          {$condicionSql}
          ORDER BY m.fecha_movimiento DESC, m.id DESC
-         LIMIT 500"
+         LIMIT 10000"
     );
     $consulta->execute($valores);
     return $consulta->fetchAll();

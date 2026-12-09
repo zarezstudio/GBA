@@ -1,5 +1,6 @@
 const estadoAplicacion = {
   usuario: null,
+  rutas: {},
   catalogos: { productos: [], almacenes: [], ordenes: [], usuarios: [] },
   existencias: [],
   movimientos: [],
@@ -8,16 +9,6 @@ const estadoAplicacion = {
 
 let flujoAutomatizacion = null;
 let lineasAutomatizacion = [];
-
-const rutasPaginas = {
-  movimiento: "/app/6551941d943562b51e9b78c2c7d5ed9a",
-  automatizar: "/app/4bd4a8f0566d4cb699c5681b89a740d2",
-  kardex: "/app/bf0881e6371756482a53129d67c44bf0",
-  existencias: "/app/994a9dc9d43433153fb6cfab9cc452de",
-  ordenes: "/app/bb7e9c485827654233470f0f7af954d4",
-  catalogos: "/app/decc25d702fdd38935be0f9b1412e581",
-  carga: "/app/c6de3ec324aa4186b249e9679f195fe0",
-};
 
 const nombresPaginas = {
   movimiento: "Captura",
@@ -271,7 +262,7 @@ function notificar(mensaje, tipo = "success") {
 function paginasPermitidas() {
   if (estadoAplicacion.usuario.rol === "operador") return ["movimiento", "automatizar"];
   if (estadoAplicacion.usuario.rol === "gerencia") return ["kardex", "existencias", "ordenes"];
-  return Object.keys(rutasPaginas);
+  return Object.keys(nombresPaginas);
 }
 
 function paginaInicial() {
@@ -283,11 +274,11 @@ function renderizarEncabezado() {
   const paginaActiva = document.body.dataset.page;
   const ocultarAyudas = document.body.classList.contains("ocultar-ayudas");
   const enlaces = paginasPermitidas().map((pagina) =>
-    `<a class="menu-link ${pagina === paginaActiva ? "activo" : ""}" href="${rutasPaginas[pagina]}"
+    `<a class="menu-link ${pagina === paginaActiva ? "activo" : ""}" href="${estadoAplicacion.rutas[pagina]}"
       ${pagina === paginaActiva ? 'aria-current="page"' : ""}>${nombresPaginas[pagina]}</a>`,
   ).join("");
   $("#app-header").innerHTML = `
-    <a class="brand" href="${rutasPaginas[paginaInicial()]}" aria-label="GBA Alimentos, ir al inicio">
+    <a class="brand" href="${estadoAplicacion.rutas[paginaInicial()]}" aria-label="GBA Alimentos, ir al inicio">
       <img class="brand-logo" src="/img/gba-alimentos-logo.png" alt="GBA Alimentos"></a>
     <div class="header-tools">
       <div class="account">
@@ -1201,12 +1192,41 @@ async function enviarMovimiento(evento) {
   }
 }
 
+function filaKardex(elemento) {
+  let saldo;
+  let almacenOrigen = elemento.almacen_origen || "—";
+  if (elemento.tipo_movimiento === "recepcion") almacenOrigen = "Recepción";
+  if (elemento.tipo_movimiento === "entrada_produccion") almacenOrigen = "Producción";
+  if (elemento.tipo_movimiento === "maquila_iqf") almacenOrigen = "Maquila IQF";
+  const almacenDestino = elemento.tipo_movimiento === "salida_produccion"
+    ? "Producción"
+    : elemento.almacen_destino || "—";
+  if (elemento.tipo_movimiento === "traspaso") {
+    saldo = `<div>${escaparHtml(elemento.almacen_origen)}: ${formatearCantidad(elemento.saldo_origen_despues)}</div>
+      <div>${escaparHtml(elemento.almacen_destino)}: ${formatearCantidad(elemento.saldo_destino_despues)}</div>`;
+  } else if (elemento.saldo_origen_despues !== null) {
+    saldo = `${formatearCantidad(elemento.saldo_origen_despues)} ${escaparHtml(elemento.unidad)}`;
+  } else {
+    saldo = `${formatearCantidad(elemento.saldo_destino_despues)} ${escaparHtml(elemento.unidad)}`;
+  }
+  return `<tr class="kardex-row">
+    <td class="kardex-date">${formatearFecha(elemento.fecha_movimiento)}<small>Capturado ${formatearFecha(elemento.fecha_captura)}</small></td>
+    <td><span class="tipo_movimiento-tag tipo-${escaparHtml(elemento.tipo_movimiento)}">${escaparHtml(etiquetasTipos[elemento.tipo_movimiento] || elemento.tipo_movimiento)}</span>
+      ${elemento.referencia ? `<small>Ref. ${escaparHtml(elemento.referencia)}</small>` : ""}
+      ${elemento.motivo ? `<small>${escaparHtml(elemento.motivo)}</small>` : ""}</td>
+    <td><strong class="kardex-tarima">${escaparHtml(elemento.tarima)}</strong><small>${escaparHtml(elemento.producto_clave)} · ${escaparHtml(elemento.producto)}</small></td>
+    <td>${escaparHtml(almacenOrigen)} <span class="arrow">→</span> ${escaparHtml(almacenDestino)}</td>
+    <td class="kardex-quantity">${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}${elemento.tipo_movimiento === "detector_metales" ? "<small>Sin descuento</small>" : ""}</td>
+    <td class="kardex-balance">${saldo}</td><td>${escaparHtml(elemento.usuario_nombre)}</td></tr>`;
+}
+
 function renderizarKardex() {
   $("#filter-producto").innerHTML = `<option value="">Todos los productos</option>${opcionesProductos()}`;
   $("#filter-tipo").innerHTML = `<option value="">Todos los movimientos</option>${Object.entries(etiquetasTipos)
     .map(([tipo, etiqueta]) => `<option value="${tipo}">${escaparHtml(etiqueta)}</option>`).join("")}`;
   $("#filter-almacen").innerHTML = `<option value="">Todos los almacenes</option>${opcionesAlmacenes("", false)}`;
   let pagina = 1;
+  let filasFiltradas = [];
   const actualizarTabla = () => {
     const tarima = $("#filter-tarima").value.trim().toLowerCase();
     const claveProducto = $("#filter-producto").value;
@@ -1214,7 +1234,7 @@ function renderizarKardex() {
     const almacen = $("#filter-almacen").value;
     const desde = $("#filter-desde").value;
     const hasta = $("#filter-hasta").value;
-    const filas = estadoAplicacion.movimientos.filter((elemento) => {
+    filasFiltradas = estadoAplicacion.movimientos.filter((elemento) => {
       const fecha = String(elemento.fecha_movimiento).slice(0, 10);
       return String(elemento.tarima).toLowerCase().includes(tarima)
         && (!claveProducto || elemento.producto_clave === claveProducto)
@@ -1223,8 +1243,9 @@ function renderizarKardex() {
         && (!desde || fecha >= desde)
         && (!hasta || fecha <= hasta);
     });
-    const totalPaginas = Math.max(1, Math.ceil(filas.length / REGISTROS_POR_PAGINA));
+    const totalPaginas = Math.max(1, Math.ceil(filasFiltradas.length / REGISTROS_POR_PAGINA));
     pagina = Math.min(pagina, totalPaginas);
+<<<<<<< HEAD
     $("#movimiento-rows").innerHTML = registrosDePagina(filas, pagina).map((elemento) => {
       let saldo;
       const almacenOrigen = elemento.tipo_movimiento === "entrada_produccion"
@@ -1255,6 +1276,11 @@ function renderizarKardex() {
     }).join("");
     $("#kardex-empty").classList.toggle("hidden", filas.length > 0);
     renderizarPaginacion("#kardex-pagination", filas.length, pagina, (nuevaPagina) => {
+=======
+    $("#movimiento-rows").innerHTML = registrosDePagina(filasFiltradas, pagina).map(filaKardex).join("");
+    $("#kardex-empty").classList.toggle("hidden", filasFiltradas.length > 0);
+    renderizarPaginacion("#kardex-pagination", filasFiltradas.length, pagina, (nuevaPagina) => {
+>>>>>>> pruebas_y_cambios
       pagina = nuevaPagina;
       actualizarTabla();
     });
@@ -1276,6 +1302,46 @@ function renderizarKardex() {
     cambiarFiltro();
   };
   actualizarTabla();
+  const dialogoReporte = $("#modal-reporte-kardex");
+  $("#abrir-reporte-kardex").onclick = () => {
+    const limiteVistaPrevia = 100;
+    const filasVistaPrevia = filasFiltradas.slice(0, limiteVistaPrevia);
+    $("#resumen-reporte-kardex").textContent = `${filasFiltradas.length} movimientos coinciden con los filtros actuales.`;
+    $("#filas-reporte-kardex").innerHTML = filasVistaPrevia.length
+      ? filasVistaPrevia.map(filaKardex).join("")
+      : filaVacia(7, "No hay movimientos con los filtros seleccionados.");
+    $("#nota-reporte-kardex").textContent = filasFiltradas.length > limiteVistaPrevia
+      ? `Vista previa de ${limiteVistaPrevia} registros. La descarga incluye hasta 10,000 movimientos coincidentes.`
+      : "La descarga incluye los movimientos que coinciden con los filtros actuales.";
+    const filtros = new URLSearchParams();
+    [
+      ["tarima", $("#filter-tarima").value.trim()],
+      ["producto_clave", $("#filter-producto").value],
+      ["tipo_movimiento", $("#filter-tipo").value],
+      ["almacen", $("#filter-almacen").value],
+      ["desde", $("#filter-desde").value],
+      ["hasta", $("#filter-hasta").value],
+    ].forEach(([nombre, valor]) => {
+      if (valor) filtros.set(nombre, valor);
+    });
+    const query = filtros.toString();
+    $("#descargar-reporte-kardex").href = `/api/historial.php?exportacion=excel${query ? `&${query}` : ""}`;
+    dialogoReporte.showModal();
+  };
+  $("#cerrar-reporte-kardex").onclick = () => dialogoReporte.close();
+  dialogoReporte.onclick = (evento) => {
+    if (evento.target === dialogoReporte) dialogoReporte.close();
+  };
+}
+
+function filaExistencia(elemento) {
+  return `<tr>
+    <td><span class="almacen-tag">${escaparHtml(elemento.almacen)}</span></td>
+    <td><strong>${escaparHtml(elemento.tarima)}</strong></td>
+    <td>${escaparHtml(elemento.producto_clave)}</td>
+    <td>${escaparHtml(elemento.producto)}</td>
+    <td class="text-right"><strong>${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}</strong></td>
+  </tr>`;
 }
 
 function renderizarExistencias() {
@@ -1293,26 +1359,24 @@ function renderizarExistencias() {
       <strong>${cantidad}</strong>
     </div>`).join("");
   let pagina = 1;
+  let filasFiltradas = [];
   const actualizarTabla = () => {
     const busqueda = $("#existencias-busqueda").value.trim().toLowerCase();
     const almacen = $("#existencias-almacen").value;
     const producto = $("#existencias-producto").value;
-    const filas = estadoAplicacion.existencias.filter((elemento) => {
+    filasFiltradas = estadoAplicacion.existencias.filter((elemento) => {
       const texto = [elemento.tarima, elemento.producto_clave, elemento.producto]
         .map((valor) => String(valor || "").toLowerCase()).join(" ");
       return texto.includes(busqueda)
         && (!almacen || elemento.almacen === almacen)
         && (!producto || elemento.producto_clave === producto);
     });
-    const totalPaginas = Math.max(1, Math.ceil(filas.length / REGISTROS_POR_PAGINA));
+    const totalPaginas = Math.max(1, Math.ceil(filasFiltradas.length / REGISTROS_POR_PAGINA));
     pagina = Math.min(pagina, totalPaginas);
-    const paginaActual = registrosDePagina(filas, pagina);
-    $("#existencias-rows").innerHTML = paginaActual.length ? paginaActual.map((elemento) => `<tr>
-      <td><span class="almacen-tag">${escaparHtml(elemento.almacen)}</span></td>
-      <td><strong>${escaparHtml(elemento.tarima)}</strong></td><td>${escaparHtml(elemento.producto_clave)}</td>
-      <td>${escaparHtml(elemento.producto)}</td><td class="text-right"><strong>${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}</strong></td></tr>`).join("")
-      : filaVacia(5, filas.length ? "No se encontraron existencias en esta página." : "No se encontraron existencias con los filtros seleccionados.");
-    renderizarPaginacion("#existencias-pagination", filas.length, pagina, (nuevaPagina) => {
+    const paginaActual = registrosDePagina(filasFiltradas, pagina);
+    $("#existencias-rows").innerHTML = paginaActual.length ? paginaActual.map(filaExistencia).join("")
+      : filaVacia(5, filasFiltradas.length ? "No se encontraron existencias en esta página." : "No se encontraron existencias con los filtros seleccionados.");
+    renderizarPaginacion("#existencias-pagination", filasFiltradas.length, pagina, (nuevaPagina) => {
       pagina = nuevaPagina;
       actualizarTabla();
     });
@@ -1332,6 +1396,37 @@ function renderizarExistencias() {
     cambiarFiltro();
   };
   actualizarTabla();
+  const dialogoReporte = $("#modal-reporte-existencias");
+  $("#abrir-reporte-existencias").onclick = () => {
+    const limiteVistaPrevia = 100;
+    const filasVistaPrevia = filasFiltradas.slice(0, limiteVistaPrevia);
+    const cantidadRegistros = new Intl.NumberFormat("es-MX").format(filasFiltradas.length);
+    const etiquetaRegistros = filasFiltradas.length === 1 ? "registro coincide" : "registros coinciden";
+    $("#resumen-reporte-existencias").textContent =
+      `${cantidadRegistros} ${etiquetaRegistros} con los filtros actuales.`;
+    $("#filas-reporte-existencias").innerHTML = filasVistaPrevia.length
+      ? filasVistaPrevia.map(filaExistencia).join("")
+      : filaVacia(5, "No hay existencias con los filtros seleccionados.");
+    $("#nota-reporte-existencias").textContent = filasFiltradas.length > limiteVistaPrevia
+      ? `Vista previa de ${limiteVistaPrevia} tarimas. La descarga incluirá todos los resultados filtrados.`
+      : "La descarga incluirá las existencias que coinciden con los filtros actuales.";
+    const filtros = new URLSearchParams();
+    [
+      ["busqueda", $("#existencias-busqueda").value.trim()],
+      ["almacen", $("#existencias-almacen").value],
+      ["producto_clave", $("#existencias-producto").value],
+    ].forEach(([nombre, valor]) => {
+      if (valor) filtros.set(nombre, valor);
+    });
+    const query = filtros.toString();
+    $("#descargar-reporte-existencias").href =
+      `/api/existencias.php?exportacion=excel${query ? `&${query}` : ""}`;
+    dialogoReporte.showModal();
+  };
+  $("#cerrar-reporte-existencias").onclick = () => dialogoReporte.close();
+  dialogoReporte.onclick = (evento) => {
+    if (evento.target === dialogoReporte) dialogoReporte.close();
+  };
 }
 
 function claseEstadoOrden(estado) {
@@ -1668,9 +1763,10 @@ async function inicializarPagina() {
       $("#eye-slash").classList.toggle("hidden", mostrar);
     });
     const sesion = await solicitudApi("/api/autenticacion.php");
+    estadoAplicacion.rutas = sesion.rutas;
     if (sesion.usuario) {
       estadoAplicacion.usuario = sesion.usuario;
-      location.href = rutasPaginas[paginaInicial()];
+      location.href = estadoAplicacion.rutas[paginaInicial()];
     }
     $("#login-form").addEventListener("submit", async (evento) => {
       evento.preventDefault();
@@ -1682,7 +1778,8 @@ async function inicializarPagina() {
           body: JSON.stringify({ ...datos, accion: "login" }),
         });
         estadoAplicacion.usuario = resultado.usuario;
-        location.href = rutasPaginas[paginaInicial()];
+        estadoAplicacion.rutas = resultado.rutas;
+        location.href = estadoAplicacion.rutas[paginaInicial()];
       } catch (error) {
         $("#login-error").textContent = error.message;
         $("#login-error").classList.remove("hidden");
@@ -1696,8 +1793,9 @@ async function inicializarPagina() {
     return;
   }
   estadoAplicacion.usuario = sesion.usuario;
+  estadoAplicacion.rutas = sesion.rutas;
   if (!paginasPermitidas().includes(pagina)) {
-    location.href = rutasPaginas[paginaInicial()];
+    location.href = estadoAplicacion.rutas[paginaInicial()];
     return;
   }
   document.body.classList.toggle(
