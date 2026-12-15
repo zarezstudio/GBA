@@ -13,9 +13,11 @@ producto.
 ### Recorrido del producto
 
 1. **Fresa fresca:** se registra la fruta recibida del campo.
-2. **Producción:** se registra la salida de producto a proceso y luego su
-   regreso al almacén. El producto puede regresar como semiterminado o como
-   producto terminado.
+2. **Producción:** se registra la salida de producto a proceso y, al terminar,
+   se pueden capturar uno o varios productos resultantes, cada uno con su
+   cantidad y tarima. Para productos en cubetas también se registran los kilos
+   totales ocupados; ese peso permite comparar la salida con la materia prima
+   recibida. Si el rendimiento no coincide, se explica la merma o equivalencia.
 3. **Congelado interno:** se guarda el producto terminado dentro de la planta.
 4. **Congelado externo:** después del registro de revisión por detector de
    metales, se puede trasladar producto a una bodega externa.
@@ -100,6 +102,14 @@ o Google Sheets también se necesitan `dom` y `curl`.
 
    El archivo crea la base `kardex_gba`. No lo ejecutes sobre una base existente:
    incluye usuarios, órdenes y movimientos de ejemplo.
+   Para una base existente que ya tiene las migraciones anteriores, aplica las
+   migraciones siguientes, en orden, antes de usar este cambio:
+
+   ```bash
+   mysql -u root -p kardex_gba < database/migrations/005_multi_product_production.sql
+   mysql -u root -p kardex_gba < database/migrations/006_production_result_kilograms.sql
+   mysql -u root -p kardex_gba < database/migrations/007_production_kilogram_difference.sql
+   ```
 3. Crea tu configuración local y abre `.env` para ajustar los datos de MySQL:
 
    ```bash
@@ -162,10 +172,10 @@ protege carpetas internas y configura las rutas de las páginas; el archivo
 
 La base de datos es relacional. El esquema y sus restricciones ejecutables
 están en `database/kardex_gba_completo.sql`; el diagrama visual de entidades y
-relaciones queda pendiente de elaborar. El modelo tiene **7 tablas del núcleo
+relaciones queda pendiente de elaborar. El modelo tiene **8 tablas del núcleo
 del Kardex** y **3 tablas auxiliares**.
 
-#### Tablas del núcleo del Kardex (7)
+#### Tablas del núcleo del Kardex (8)
 
 | Tabla | Propósito y relaciones principales |
 |---|---|
@@ -175,7 +185,8 @@ del Kardex** y **3 tablas auxiliares**.
 | `ordenes_compra` | Pedidos de clientes; cada orden apunta a un producto y conserva su estado. |
 | `existencias` | Saldo actual por tarima. La restricción única de `tarima` limita cada tarima a un solo registro y almacén. |
 | `movimientos` | Kardex inmutable con producto, usuario, almacenes, PO, fechas, cantidades y saldos antes/después. |
-| `procesos_produccion` | Une el movimiento de salida con su movimiento de entrada, si la producción terminó. |
+| `procesos_produccion` | Une el movimiento de salida con el primer movimiento de entrada al terminar la producción y conserva la diferencia de peso del proceso en kg. |
+| `resultados_produccion` | Relaciona un proceso con todos sus productos resultantes; guarda también los kilos ocupados por cada resultado en cubetas o barriles. |
 
 #### Tablas auxiliares (3)
 

@@ -120,6 +120,9 @@ try {
              SET movimiento_entrada_id = ?, estado = 'Completado'
              WHERE id = ? AND estado = 'Pendiente'"
         );
+        $vincularResultadoProceso = $conexion->prepare(
+            'INSERT INTO resultados_produccion (proceso_id, movimiento_id) VALUES (?, ?)'
+        );
 
         foreach ($movimientosEjemplo as $indice => $fila) {
             [$tarima, $producto, $tipo_movimiento, $cantidad, $unidad, $origen, $destino, $referencia, $folioPO, $motivo, $fechaMovimiento] = $fila;
@@ -172,6 +175,7 @@ try {
                 if ($cerrarProceso->rowCount() !== 1) {
                     throw new RuntimeException('No se pudo cerrar el proceso de producción de ejemplo.');
                 }
+                $vincularResultadoProceso->execute([(int) $proceso['id'], $idMovimiento]);
             }
         }
         $conexion->exec("UPDATE ordenes_compra SET estado = 'Surtida' WHERE clave = 'PO-305'");

@@ -231,12 +231,15 @@ function listar_movimientos(array $filtros = []): array
                 destino.nombre AS almacen_destino, m.referencia, m.po_folio,
                 m.motivo, m.fecha_movimiento, m.fecha_captura, m.fecha_proceso,
                 m.saldo_origen_antes, m.saldo_origen_despues, m.saldo_destino_antes,
-                m.saldo_destino_despues, u.nombre_visible AS usuario_nombre
+                m.saldo_destino_despues, u.nombre_visible AS usuario_nombre,
+                rp.kilogramos_ocupados, pp.diferencia_kg
          FROM movimientos m
          JOIN productos p ON p.clave = m.producto_clave
          JOIN usuarios u ON u.id = m.usuario_id
          LEFT JOIN almacenes origen ON origen.id = m.almacen_origen_id
          LEFT JOIN almacenes destino ON destino.id = m.almacen_destino_id
+         LEFT JOIN resultados_produccion rp ON rp.movimiento_id = m.id
+         LEFT JOIN procesos_produccion pp ON pp.id = rp.proceso_id
          {$condicionSql}
          ORDER BY m.fecha_movimiento DESC, m.id DESC
          LIMIT 10000"
@@ -496,11 +499,13 @@ function validar_proceso_produccion(
 function proceso_por_movimiento(PDO $conexion, int $movimientoId): ?int
 {
     $consulta = $conexion->prepare(
-        'SELECT id FROM procesos_produccion
+        'SELECT proceso_id FROM resultados_produccion WHERE movimiento_id = ?
+         UNION
+         SELECT id FROM procesos_produccion
          WHERE movimiento_salida_id = ? OR movimiento_entrada_id = ?
-         ORDER BY id DESC LIMIT 1'
+         LIMIT 1'
     );
-    $consulta->execute([$movimientoId, $movimientoId]);
+    $consulta->execute([$movimientoId, $movimientoId, $movimientoId]);
     $id = $consulta->fetchColumn();
     return $id === false ? null : (int) $id;
 }
@@ -698,6 +703,316 @@ function avanzar_linea_automatizacion(
         throw new RuntimeException('No se pudo recuperar el avance de la línea.');
     }
     return normalizar_linea_automatizacion($lineaActualizada);
+}
+
+function crear_resultados_produccion(array $usuarioActor, array $datos): array
+{
+    $resultados = $datos['resultados'] ?? null;
+    if (!is_array($resultados) || count($resultados) < 1 || count($resultados) > 50) {
+        throw new InvalidArgumentException('Agrega entre 1 y 50 productos resultantes.');
+    }
+
+    $procesoId = filter_var($datos['proceso_produccion_id'] ?? null, FILTER_VALIDATE_INT);
+    $almacenDestino = texto_escalar($datos, 'almacen_destino');
+    $claveIdempotencia = texto_escalar($datos, 'clave_idempotencia');
+    $diferenciaDeclarada = filter_var(
+        $datos['produccion_con_diferencia'] ?? false,
+        FILTER_VALIDATE_BOOLEAN,
+        FILTER_NULL_ON_FAILURE
+    );
+    $motivo = texto_escalar($datos, 'motivo');
+    if (!$procesoId || $procesoId < 1 || $almacenDestino === '' || $claveIdempotencia === ''
+        || strlen($claveIdempotencia) > 60 || $diferenciaDeclarada === null) {
+        throw new InvalidArgumentException('Indica el proceso, destino y declaración de diferencia válidos.');
+    }
+    if (mb_strlen($motivo, 'UTF-8') > 500) {
+        throw new InvalidArgumentException('La explicación de merma o equivalencia no puede exceder 500 caracteres.');
+    }
+
+    $productosResultado = [];
+    foreach (array_values($resultados) as $indice => $resultado) {
+        if (!is_array($resultado)) {
+            throw new InvalidArgumentException('Cada resultado debe incluir un producto y una cantidad.');
+        }
+        $clave = strtoupper(texto_escalar($resultado, 'producto_clave'));
+        if ($clave === '') {
+            throw new InvalidArgumentException('Selecciona el producto de cada resultado.');
+        }
+        $productosResultado[] = [
+            'clave' => $clave,
+            'cantidad' => cantidad_positiva($resultado['cantidad'] ?? null),
+            'kilogramos_ocupados' => $resultado['kilogramos_ocupados'] ?? null,
+            'idempotencia' => "{$claveIdempotencia}:resultado:{$indice}",
+        ];
+    }
+
+    $conexion = conexion_bd();
+    try {
+        $conexion->beginTransaction();
+        $movimientosPorLlave = [];
+        $consultarLlave = $conexion->prepare(
+            'SELECT m.id, m.tarima, rp.kilogramos_ocupados
+             FROM movimientos m
+             LEFT JOIN resultados_produccion rp ON rp.movimiento_id = m.id
+             WHERE m.clave_idempotencia = ?'
+        );
+        foreach ($productosResultado as $resultado) {
+            $consultarLlave->execute([$resultado['idempotencia']]);
+            $movimientosPorLlave[] = $consultarLlave->fetch();
+        }
+        $existentes = count(array_filter($movimientosPorLlave));
+        if ($existentes > 0) {
+            if ($existentes !== count($productosResultado)) {
+                throw new DomainException('La llave ya se usó para un registro parcial; contacta a un supervisor.');
+            }
+            $procesoExistente = proceso_por_movimiento($conexion, (int) $movimientosPorLlave[0]['id']);
+            if ($procesoExistente !== (int) $procesoId) {
+                throw new DomainException('La llave de idempotencia pertenece a otro proceso.');
+            }
+            $lineaExistente = null;
+            $lineaId = filter_var($datos['linea_automatizacion_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($lineaId) {
+                $lineaExistente = obtener_linea_automatizacion(
+                    $conexion,
+                    (int) $lineaId,
+                    (int) $usuarioActor['id']
+                );
+                if (!$lineaExistente) {
+                    throw new DomainException('La línea no existe o no pertenece a tu usuario.');
+                }
+            }
+            $conexion->commit();
+            return [
+                'id' => (int) $movimientosPorLlave[0]['id'],
+                'tarima' => $movimientosPorLlave[0]['tarima'],
+                'proceso_id' => $procesoExistente,
+                'resultados' => array_map(
+                    static fn(array $movimiento): array => [
+                        'id' => (int) $movimiento['id'],
+                        'tarima' => $movimiento['tarima'],
+                        'kilogramos_ocupados' => $movimiento['kilogramos_ocupados'] === null
+                            ? null
+                            : (float) $movimiento['kilogramos_ocupados'],
+                    ],
+                    $movimientosPorLlave
+                ),
+                'linea' => $lineaExistente ? normalizar_linea_automatizacion($lineaExistente) : null,
+                'duplicado' => true,
+            ];
+        }
+
+        $lineaId = filter_var($datos['linea_automatizacion_id'] ?? null, FILTER_VALIDATE_INT);
+        $paso = filter_var($datos['paso_automatizacion'] ?? null, FILTER_VALIDATE_INT);
+        $flujoId = texto_escalar($datos, 'flujo_automatizacion_id');
+        $camino = texto_escalar($datos, 'camino_automatizacion');
+        $lineaIndicada = array_key_exists('linea_automatizacion_id', $datos)
+            || array_key_exists('paso_automatizacion', $datos)
+            || array_key_exists('flujo_automatizacion_id', $datos)
+            || array_key_exists('camino_automatizacion', $datos);
+        $lineaIdIndicada = isset($datos['linea_automatizacion_id']) && $datos['linea_automatizacion_id'] !== '';
+        $iniciaLinea = $lineaIndicada && !$lineaIdIndicada;
+        if ($lineaIndicada && (
+            $paso === false || $paso < 0
+            || !in_array($usuarioActor['rol'], ['operador', 'supervisor'], true)
+            || ($lineaIdIndicada && (!$lineaId || $lineaId < 1))
+            || ($iniciaLinea
+                ? ($flujoId === '' || $paso !== 0 || $camino !== '')
+                : (!$lineaId || $lineaId < 1 || $flujoId !== ''))
+        )) {
+            throw new InvalidArgumentException('La referencia de línea automatizada no es válida.');
+        }
+        $linea = null;
+        if ($lineaIndicada && !$iniciaLinea) {
+            $linea = obtener_linea_automatizacion(
+                $conexion,
+                (int) $lineaId,
+                (int) $usuarioActor['id'],
+                true
+            );
+            if (!$linea) {
+                throw new DomainException('La línea no existe o no pertenece a tu usuario.');
+            }
+            validar_paso_linea_automatizacion($linea, (int) $paso, 'entrada_produccion', $camino);
+        } elseif ($iniciaLinea) {
+            $secuencia = secuencia_linea_automatizacion($flujoId);
+            if (!in_array('entrada_produccion', $secuencia[0] ?? [], true)) {
+                throw new DomainException('El movimiento no corresponde al primer paso de esta línea.');
+            }
+        }
+
+        $consultaProceso = $conexion->prepare(
+            'SELECT pp.id, pp.estado, salida.cantidad AS cantidad_entrada, salida.unidad AS unidad_entrada
+             FROM procesos_produccion pp
+             JOIN movimientos salida ON salida.id = pp.movimiento_salida_id
+             WHERE pp.id = ? FOR UPDATE'
+        );
+        $consultaProceso->execute([(int) $procesoId]);
+        $proceso = $consultaProceso->fetch();
+        if (!$proceso || $proceso['estado'] !== 'Pendiente') {
+            throw new DomainException('Selecciona una salida a producción pendiente y aún no cerrada.');
+        }
+
+        $idAlmacenDestino = buscar_almacen_id($almacenDestino);
+        $consultaProducto = $conexion->prepare(
+            'SELECT clave, unidad FROM productos WHERE clave = ? AND activo = 1'
+        );
+        $totalPorUnidad = [];
+        $totalKg = 0.0;
+        $convertiblesAKg = true;
+        foreach ($productosResultado as &$resultado) {
+            $consultaProducto->execute([$resultado['clave']]);
+            $producto = $consultaProducto->fetch();
+            if (!$producto) {
+                throw new DomainException('Uno de los productos seleccionados no existe o está inactivo.');
+            }
+            validar_ruta_producto('entrada_produccion', $producto['clave'], '', $almacenDestino);
+            $resultado['unidad'] = $producto['unidad'];
+            $unidadProducto = strtolower($producto['unidad']);
+            if (in_array($unidadProducto, ['cubetas', 'barriles'], true)) {
+                if (!is_numeric($resultado['kilogramos_ocupados'])
+                    || !is_finite((float) $resultado['kilogramos_ocupados'])
+                    || (float) $resultado['kilogramos_ocupados'] <= 0) {
+                    throw new InvalidArgumentException('Indica los kilos totales ocupados para cada resultado en cubetas o barriles.');
+                }
+                $resultado['kilogramos_ocupados'] = (float) $resultado['kilogramos_ocupados'];
+                $totalKg += $resultado['kilogramos_ocupados'];
+            } elseif ($resultado['kilogramos_ocupados'] !== null && $resultado['kilogramos_ocupados'] !== '') {
+                throw new InvalidArgumentException('Los kilos ocupados solo aplican a productos medidos en cubetas o barriles.');
+            } elseif ($unidadProducto === 'kg') {
+                $resultado['kilogramos_ocupados'] = null;
+                $totalKg += $resultado['cantidad'];
+            } else {
+                $resultado['kilogramos_ocupados'] = null;
+                $convertiblesAKg = false;
+            }
+            $totalPorUnidad[$producto['unidad']] = ($totalPorUnidad[$producto['unidad']] ?? 0)
+                + $resultado['cantidad'];
+        }
+        unset($resultado);
+
+        $unidadEntrada = (string) $proceso['unidad_entrada'];
+        $unidadesCoinciden = count($totalPorUnidad) === 1 && isset($totalPorUnidad[$unidadEntrada]);
+        $cantidadCoincide = $unidadEntrada === 'kg' && $convertiblesAKg
+            ? abs($totalKg - (float) $proceso['cantidad_entrada']) < 0.000001
+            : ($unidadesCoinciden
+                && abs((float) $totalPorUnidad[$unidadEntrada] - (float) $proceso['cantidad_entrada']) < 0.000001);
+        $diferenciaKg = $unidadEntrada === 'kg' && $convertiblesAKg
+            ? round((float) $proceso['cantidad_entrada'] - $totalKg, 3)
+            : null;
+        if ($cantidadCoincide && $diferenciaDeclarada) {
+            throw new DomainException('La cantidad total coincide; desactiva la declaración de diferencia.');
+        }
+        if (!$cantidadCoincide && (!$diferenciaDeclarada || trim($motivo) === '')) {
+            $cantidadEntrada = number_format((float) $proceso['cantidad_entrada'], 3, '.', '');
+            throw new DomainException(
+                "Los resultados no coinciden con la entrada ({$cantidadEntrada} {$unidadEntrada}). "
+                . 'Declara la merma o equivalencia y explica el rendimiento de cada producto.'
+            );
+        }
+
+        $fecha = (new DateTimeImmutable('now', new DateTimeZone('America/Mexico_City')))
+            ->format('Y-m-d H:i:s');
+        $insertarMovimiento = $conexion->prepare(
+            'INSERT INTO movimientos
+             (clave_idempotencia, tarima, producto_clave, tipo_movimiento, cantidad, unidad,
+              almacen_origen_id, almacen_destino_id, referencia, po_folio, motivo,
+              fecha_movimiento, fecha_proceso, saldo_origen_antes, saldo_origen_despues,
+              saldo_destino_antes, saldo_destino_despues, usuario_id)
+             VALUES (?, ?, ?, \'entrada_produccion\', ?, ?, NULL, ?, \'\', NULL, ?, ?, ?, NULL, NULL, ?, ?, ?)'
+        );
+        $resultadosGuardados = [];
+        foreach ($productosResultado as $resultado) {
+            $tarima = siguiente_folio($conexion, 'tarima');
+            $saldoAntes = saldo_bloqueado($conexion, $tarima, $resultado['clave'], $idAlmacenDestino);
+            $saldoDespues = $saldoAntes + $resultado['cantidad'];
+            guardar_saldo($conexion, $tarima, $resultado['clave'], $idAlmacenDestino, $saldoDespues);
+            $insertarMovimiento->execute([
+                $resultado['idempotencia'],
+                $tarima,
+                $resultado['clave'],
+                $resultado['cantidad'],
+                $resultado['unidad'],
+                $idAlmacenDestino,
+                $motivo,
+                $fecha,
+                $fecha,
+                $saldoAntes,
+                $saldoDespues,
+                $usuarioActor['id'],
+            ]);
+            $resultadosGuardados[] = [
+                'id' => (int) $conexion->lastInsertId(),
+                'tarima' => $tarima,
+                'producto_clave' => $resultado['clave'],
+                'cantidad' => $resultado['cantidad'],
+                'unidad' => $resultado['unidad'],
+                'kilogramos_ocupados' => $resultado['kilogramos_ocupados'],
+            ];
+        }
+
+        $idMovimiento = $resultadosGuardados[0]['id'];
+        $estado = $diferenciaDeclarada ? 'Diferencia' : 'Completado';
+        $cerrarProceso = $conexion->prepare(
+            'UPDATE procesos_produccion
+             SET movimiento_entrada_id = ?, estado = ?, diferencia_kg = ?
+             WHERE id = ? AND estado = \'Pendiente\''
+        );
+        $cerrarProceso->execute([$idMovimiento, $estado, $diferenciaKg, (int) $procesoId]);
+        if ($cerrarProceso->rowCount() !== 1) {
+            throw new DomainException('Otra captura ya cerró este proceso; actualiza y vuelve a seleccionar la salida pendiente.');
+        }
+        $vincularResultado = $conexion->prepare(
+            'INSERT INTO resultados_produccion (proceso_id, movimiento_id, kilogramos_ocupados)
+             VALUES (?, ?, ?)'
+        );
+        foreach ($resultadosGuardados as $resultado) {
+            $vincularResultado->execute([
+                (int) $procesoId,
+                $resultado['id'],
+                $resultado['kilogramos_ocupados'],
+            ]);
+        }
+
+        $lineaResultado = $linea
+            ? avanzar_linea_automatizacion(
+                $conexion,
+                $linea,
+                (int) $paso,
+                $idMovimiento,
+                'entrada_produccion',
+                $resultadosGuardados[0]['tarima'],
+                $resultadosGuardados[0]['producto_clave'],
+                $camino,
+                (int) $procesoId
+            )
+            : ($iniciaLinea
+                ? crear_linea_desde_primer_paso(
+                    $conexion,
+                    (int) $usuarioActor['id'],
+                    $flujoId,
+                    $idMovimiento,
+                    'entrada_produccion',
+                    $resultadosGuardados[0]['tarima'],
+                    $resultadosGuardados[0]['producto_clave'],
+                    (int) $procesoId
+                )
+                : null);
+
+        $conexion->commit();
+        return [
+            'id' => $idMovimiento,
+            'tarima' => $resultadosGuardados[0]['tarima'],
+            'proceso_id' => (int) $procesoId,
+            'resultados' => $resultadosGuardados,
+            'linea' => $lineaResultado,
+            'duplicado' => false,
+        ];
+    } catch (Throwable $error) {
+        if ($conexion->inTransaction()) {
+            $conexion->rollBack();
+        }
+        throw $error;
+    }
 }
 
 function crear_movimiento(array $usuarioActor, array $datos): array
@@ -1057,6 +1372,9 @@ function crear_movimiento(array $usuarioActor, array $datos): array
             if ($cerrarProceso->rowCount() !== 1) {
                 throw new DomainException('Otra captura ya cerró este proceso; actualiza y vuelve a seleccionar la salida pendiente.');
             }
+            $conexion->prepare(
+                'INSERT INTO resultados_produccion (proceso_id, movimiento_id) VALUES (?, ?)'
+            )->execute([(int) $procesoId, $idMovimiento]);
             $procesoResultado = (int) $procesoId;
         }
 

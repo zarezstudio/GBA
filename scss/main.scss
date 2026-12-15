@@ -227,6 +227,13 @@ textarea { resize: vertical; }
 .report-export-controls select { min-width: 0; }
 .folio-note { background: #edf4ef; border-radius: 7px; color: #42584a; font-size: .78rem; line-height: 1.5; margin: 0 0 1rem; padding: .7rem .85rem; }
 .movement-stock-hint { color: $muted; font-size: .78rem; line-height: 1.45; margin: -.5rem 0 0; }
+.production-results { display: grid; gap: .75rem; }
+.production-results-heading { align-items: center; display: flex; justify-content: space-between; }
+.production-results-heading h3 { font-size: .95rem; margin: 0; }
+.production-result-list { display: grid; gap: .75rem; }
+.production-result-row { align-items: end; border: 1px solid $line; border-radius: 9px; display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr) minmax(8rem, .65fr) minmax(8rem, .65fr) auto; padding: .8rem; }
+.production-result-row .texto-ayuda { align-self: center; font-size: .75rem; margin: 0; }
+.production-result-row .button { justify-self: end; }
 .production-variance { display: grid; gap: .75rem; }
 .movement-dialog .movement-form-footer { justify-content: flex-end; }
 .movement-form-footer .button { min-width: 130px; }
@@ -506,6 +513,8 @@ td {
   .topbar .brand-logo { height: 28px; }
   .main-content { padding-top: 6rem; }
   .form-grid { grid-template-columns: 1fr; }
+  .production-result-row { grid-template-columns: 1fr; }
+  .production-result-row .button { justify-self: start; }
   .movement-options { grid-template-columns: 1fr; }
   .workflow-options { grid-template-columns: 1fr; }
   .movement-option { min-height: 0; }

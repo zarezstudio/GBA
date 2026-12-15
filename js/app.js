@@ -38,6 +38,10 @@ function etapaProducto(clave) {
   return "terminado";
 }
 
+function unidadRequierePeso(unidad) {
+  return ["cubetas", "barriles"].includes(String(unidad || "").toLowerCase());
+}
+
 function etapasPermitidasMovimiento(tipo, almacen) {
   if (tipo === "recepcion") return ["materia_prima"];
   if (["maquila_iqf", "detector_metales", "embarque"].includes(tipo)) return ["terminado"];
@@ -88,7 +92,7 @@ const definicionesMovimientos = {
     origen: true,
   },
   entrada_produccion: {
-    descripcion: "Registra el resultado del proceso: FDES a Semi PT para continuar después, o producto terminado a Congelado interno. FRESCA no puede ser resultado.",
+    descripcion: "Al terminar, agrega uno o varios productos resultantes y sus cantidades. FDES va a Semi PT; los productos terminados van a Congelado interno.",
     destino: "",
     folioTarimaAutomatico: true,
   },
@@ -133,7 +137,7 @@ const pasoResultadoProduccion = {
     {
       id: "B",
       titulo: "Camino B · Producto terminado",
-      descripcion: "Selecciona el producto final y guárdalo en Congelado interno. Después de terminar, aún debe pasar detector y traspaso antes del embarque.",
+      descripcion: "Registra uno o varios productos terminados en Congelado interno. Después, cada tarima debe pasar detector y traspaso antes del embarque.",
       tipo: "entrada_produccion",
       valoresIniciales: { almacen_destino: "Congelado interno" },
     },
@@ -196,7 +200,7 @@ const definicionesFlujos = {
       {
         tipo: "entrada_produccion",
         titulo: "Registrar producto resultante",
-        descripcion: "Elige un producto terminado para Congelado interno; la hora guardada marca el fin del proceso.",
+        descripcion: "Agrega uno o varios productos terminados para Congelado interno; al guardar se registran sus cantidades y finaliza el proceso.",
         valoresIniciales: { almacen_destino: "Congelado interno" },
       },
     ],
@@ -506,6 +510,64 @@ function campoProcesoProduccion() {
     <p id="produccion-cantidad-ayuda" class="movement-stock-hint texto-ayuda span-2" role="status">El resultado debe corresponder a una salida a producción pendiente.</p>`;
 }
 
+function campoResultadosProduccion() {
+  return `<section class="span-2 production-results">
+      <div class="production-results-heading">
+        <h3>Productos obtenidos</h3>
+        <button class="button secondary small" id="agregar-resultado-produccion" type="button">Agregar producto</button>
+      </div>
+      <div id="produccion-resultados" class="production-result-list"></div>
+    </section>`;
+}
+
+function filaResultadoProduccion(destino) {
+  const etapas = etapasPermitidasMovimiento("entrada_produccion", destino);
+  return `<div class="production-result-row">
+      <label>Producto resultante<select class="resultado-producto" required>
+        <option value="">Selecciona producto</option>${opcionesProductos("", etapas)}</select></label>
+      <label>Cantidad obtenida<input class="resultado-cantidad" type="number" min="0.001" step="any" inputmode="decimal" required></label>
+      <label class="resultado-kilos-wrap hidden">Kilos totales ocupados<input class="resultado-kilos" type="number" min="0.001" step="any" inputmode="decimal"></label>
+      <p class="resultado-unidad texto-ayuda" aria-live="polite">Selecciona un producto para ver su unidad.</p>
+      <button class="button text-button quitar-resultado-produccion" type="button">Quitar</button>
+    </div>`;
+}
+
+function actualizarCampoKilosResultado(fila, producto) {
+  const campo = fila.querySelector(".resultado-kilos");
+  const requierePeso = unidadRequierePeso(producto?.unidad);
+  fila.querySelector(".resultado-kilos-wrap").classList.toggle("hidden", !requierePeso);
+  campo.required = requierePeso;
+  if (!requierePeso) campo.value = "";
+}
+
+function agregarResultadoProduccion(formulario) {
+  const lista = $("#produccion-resultados");
+  if (lista.children.length >= 50) return;
+  const destino = formulario.elements.almacen_destino.value;
+  lista.insertAdjacentHTML("beforeend", filaResultadoProduccion(destino));
+  [...lista.querySelectorAll(".quitar-resultado-produccion")].forEach((boton) => {
+    boton.disabled = lista.children.length === 1;
+  });
+  $("#agregar-resultado-produccion").disabled = lista.children.length >= 50;
+  actualizarValidacionProduccion(formulario);
+}
+
+function actualizarFilasResultadoProduccion(formulario) {
+  const destino = formulario.elements.almacen_destino.value;
+  $("#produccion-resultados").querySelectorAll(".production-result-row").forEach((fila) => {
+    const selector = fila.querySelector(".resultado-producto");
+    const claveActual = selector.value;
+    selector.innerHTML = `<option value="">Selecciona producto</option>${opcionesProductos("", etapasPermitidasMovimiento("entrada_produccion", destino))}`;
+    if ([...selector.options].some((opcion) => opcion.value === claveActual)) selector.value = claveActual;
+    const producto = estadoAplicacion.catalogos.productos.find((elemento) => elemento.clave === selector.value);
+    actualizarCampoKilosResultado(fila, producto);
+    fila.querySelector(".resultado-unidad").textContent = producto
+      ? `Unidad: ${producto.unidad}`
+      : "Selecciona un producto para ver su unidad.";
+  });
+  actualizarValidacionProduccion(formulario);
+}
+
 function camposDiferenciaProduccion() {
   return `<div class="span-2 production-variance">
       <input type="hidden" name="produccion_con_diferencia" value="0">
@@ -589,11 +651,12 @@ function camposDelMovimiento(tipo, valoresIniciales = {}) {
     ? '<label class="span-2">Motivo del ajuste<textarea name="motivo" rows="3" placeholder="Describe qué se corrige y por qué" required></textarea></label>'
     : "";
   const procesoProduccion = tipo === "entrada_produccion" ? campoProcesoProduccion() : "";
+  const resultadosProduccion = tipo === "entrada_produccion" ? campoResultadosProduccion() : "";
   const diferenciaProduccion = tipo === "entrada_produccion" ? camposDiferenciaProduccion() : "";
   const camposUbicacionProducto = usaTarimaExistente
     ? `${origen}${campoTarimaDisponible(valoresIniciales.tarima || "")}${producto}${cantidad}${unidad}${destino}`
     : tipo === "entrada_produccion"
-    ? `${destino}${procesoProduccion}${producto}${cantidad}${unidad}${diferenciaProduccion}`
+    ? `${destino}${procesoProduccion}${resultadosProduccion}${diferenciaProduccion}`
       : `${producto}${cantidad}${unidad}${origen}${destino}`;
   return `${folioTarima}${po}${clienteEmbarque}${camposUbicacionProducto}${detectorDestino}${referencia}${motivo}`;
 }
@@ -693,10 +756,12 @@ function actualizarTarimaSeleccionada(formulario, tipo) {
 }
 
 function actualizarProductosPorAlmacen(formulario, tipo) {
+  if (tipo === "entrada_produccion") {
+    actualizarFilasResultadoProduccion(formulario);
+    return;
+  }
   const campoProducto = formulario.elements.producto_clave;
-  const nombreAlmacen = tipo === "entrada_produccion"
-    ? formulario.elements.almacen_destino.value
-    : formulario.elements.almacen_origen.value;
+  const nombreAlmacen = formulario.elements.almacen_origen.value;
   const etapas = etapasPermitidasMovimiento(tipo, nombreAlmacen);
   const claveActual = campoProducto.value;
   campoProducto.innerHTML = `<option value="">Selecciona producto</option>${opcionesProductos("", etapas)}`;
@@ -707,7 +772,6 @@ function actualizarProductosPorAlmacen(formulario, tipo) {
     (elemento) => elemento.clave === campoProducto.value,
   );
   formulario.elements.unidad.value = productoSeleccionado?.unidad || "";
-  if (tipo === "entrada_produccion") actualizarValidacionProduccion(formulario);
 }
 
 async function cargarProcesosProduccion(formulario, procesoDeseado = "") {
@@ -742,16 +806,12 @@ async function cargarProcesosProduccion(formulario, procesoDeseado = "") {
 
 function actualizarValidacionProduccion(formulario) {
   const proceso = formulario.elements.proceso_produccion_id?.selectedOptions[0];
-  const cantidad = formulario.elements.cantidad;
-  const unidad = formulario.elements.unidad.value;
   const flagDiferencia = formulario.elements.produccion_con_diferencia;
   const botonDiferencia = $("#produccion-diferencia-toggle");
   const campoMotivo = formulario.elements.motivo;
   const motivoWrap = $("#produccion-motivo-wrap");
   const ayuda = $("#produccion-cantidad-ayuda");
   if (!proceso?.dataset.cantidad) {
-    cantidad.value = "";
-    cantidad.readOnly = true;
     botonDiferencia.disabled = true;
     flagDiferencia.value = "0";
     campoMotivo.required = false;
@@ -764,38 +824,68 @@ function actualizarValidacionProduccion(formulario) {
 
   const unidadEntrada = proceso.dataset.unidad;
   const cantidadEntrada = Number(proceso.dataset.cantidad);
-  const mismasUnidades = unidadEntrada === unidad;
+  const filas = [...$("#produccion-resultados").querySelectorAll(".production-result-row")];
+  const productos = filas.map((fila) => estadoAplicacion.catalogos.productos.find(
+    (producto) => producto.clave === fila.querySelector(".resultado-producto").value,
+  ));
+  const faltanKilosCubetas = filas.some((fila, indice) =>
+    unidadRequierePeso(productos[indice]?.unidad)
+      && !(Number(fila.querySelector(".resultado-kilos").value) > 0),
+  );
+  const completas = productos.every(Boolean) && filas.every(
+    (fila, indice) => Number(fila.querySelector(".resultado-cantidad").value) > 0
+      && (!unidadRequierePeso(productos[indice].unidad) || Number(fila.querySelector(".resultado-kilos").value) > 0),
+  );
+  const unidades = new Set(productos.filter(Boolean).map((producto) => producto.unidad));
+  const convertibleAKg = productos.every(
+    (producto) => Boolean(producto && ["kg", "cubetas", "barriles"].includes(producto.unidad.toLowerCase())),
+  );
+  const totalKg = convertibleAKg
+    ? filas.reduce((suma, fila, indice) => suma + (
+      unidadRequierePeso(productos[indice].unidad)
+        ? Number(fila.querySelector(".resultado-kilos").value)
+        : Number(fila.querySelector(".resultado-cantidad").value)
+    ), 0)
+    : null;
+  const mismaUnidad = completas && unidades.size === 1 && unidades.has(unidadEntrada);
+  const total = mismaUnidad
+    ? filas.reduce((suma, fila) => suma + Number(fila.querySelector(".resultado-cantidad").value), 0)
+    : null;
+  const cantidadCoincide = completas && unidadEntrada === "kg" && convertibleAKg
+    ? Math.abs(totalKg - cantidadEntrada) < 0.000001
+    : (mismaUnidad && Math.abs(total - cantidadEntrada) < 0.000001);
+  const diferenciaNecesaria = completas
+    && !cantidadCoincide;
+  if (completas && !diferenciaNecesaria && flagDiferencia.value === "1") {
+    flagDiferencia.value = "0";
+    campoMotivo.value = "";
+  }
   const diferenciaActiva = flagDiferencia.value === "1";
-  botonDiferencia.disabled = !unidad;
+  botonDiferencia.disabled = !diferenciaNecesaria && !diferenciaActiva;
   campoMotivo.required = diferenciaActiva;
   motivoWrap.classList.toggle("hidden", !diferenciaActiva);
   botonDiferencia.textContent = diferenciaActiva
     ? "Cancelar diferencia"
     : "Registrar merma o equivalencia";
-  if (diferenciaActiva) {
-    cantidad.readOnly = false;
-    ayuda.textContent = mismasUnidades
-      ? `Entrada: ${formatearCantidad(cantidadEntrada)} ${unidadEntrada}. Si la salida es diferente, explica la merma.`
-      : `La entrada está en ${unidadEntrada} y el resultado en ${unidad}. Registra la equivalencia y su explicación.`;
-  } else if (mismasUnidades) {
-    cantidad.value = String(cantidadEntrada);
-    cantidad.readOnly = true;
-    ayuda.textContent = `Debe salir exactamente ${formatearCantidad(cantidadEntrada)} ${unidadEntrada}. Activa “Registrar merma o equivalencia” solo si hay una diferencia real.`;
+  if (!completas && faltanKilosCubetas) {
+    ayuda.textContent = "Para cada resultado en cubetas o barriles, captura la cantidad de envases y sus kilos totales ocupados.";
+  } else if (diferenciaActiva) {
+    ayuda.textContent = `Entrada: ${formatearCantidad(cantidadEntrada)} ${unidadEntrada}. Explica el rendimiento o equivalencia de los productos obtenidos.`;
+  } else if (!completas) {
+    ayuda.textContent = `Entrada: ${formatearCantidad(cantidadEntrada)} ${unidadEntrada}. Agrega uno o más productos y sus cantidades.`;
+  } else if (!diferenciaNecesaria) {
+    ayuda.textContent = unidadEntrada === "kg" && convertibleAKg
+      ? `Los resultados suman ${formatearCantidad(totalKg)} kg ocupados y coinciden con la entrada.`
+      : `El total coincide: ${formatearCantidad(total)} ${unidadEntrada}. Puedes finalizar el proceso.`;
   } else {
-    cantidad.value = "";
-    cantidad.readOnly = true;
-    ayuda.textContent = `La salida de origen es ${formatearCantidad(cantidadEntrada)} ${unidadEntrada}; el resultado usa ${unidad}. Declara la equivalencia para poder capturar otra unidad.`;
+    ayuda.textContent = `Entrada: ${formatearCantidad(cantidadEntrada)} ${unidadEntrada}. Como el rendimiento total no coincide o hay unidades sin equivalencia, declara y explica la merma o equivalencia.`;
   }
 }
 
 function alternarDiferenciaProduccion(formulario) {
   const flag = formulario.elements.produccion_con_diferencia;
-  const proceso = formulario.elements.proceso_produccion_id.selectedOptions[0];
-  const unidadResultado = formulario.elements.unidad.value;
-  const mismaUnidad = proceso?.dataset.unidad === unidadResultado;
   const activar = flag.value !== "1";
   flag.value = activar ? "1" : "0";
-  if (activar && !mismaUnidad) formulario.elements.cantidad.value = "";
   if (!activar) formulario.elements.motivo.value = "";
   actualizarValidacionProduccion(formulario);
 }
@@ -821,12 +911,14 @@ function abrirModalMovimiento(tipo, valoresIniciales = {}, descripcionFlujo = ""
   $("#modal-movimiento-descripcion").textContent = descripcionFlujo || definicion.descripcion;
   $("#campos-movimiento").innerHTML = camposDelMovimiento(tipo, valoresIniciales);
   $("#folio-tarima-ayuda").textContent = definicion.folioTarimaAutomatico
-    ? "El folio de tarima se generará automáticamente al guardar."
+    ? tipo === "entrada_produccion"
+      ? "Se generará un folio de tarima independiente por cada producto resultante."
+      : "El folio de tarima se generará automáticamente al guardar."
     : "";
   $("#folio-tarima-ayuda").classList.toggle("hidden", !definicion.folioTarimaAutomatico);
   $("#error-movimiento").classList.add("hidden");
   $("#error-movimiento").textContent = "";
-  formulario.elements.unidad.value = "";
+  if (formulario.elements.unidad) formulario.elements.unidad.value = "";
   Object.entries(valoresIniciales).forEach(([nombre, valor]) => {
     const campo = formulario.elements.namedItem(nombre);
     if (campo && valor) campo.value = valor;
@@ -851,14 +943,42 @@ function abrirModalMovimiento(tipo, valoresIniciales = {}, descripcionFlujo = ""
     if (definicion.origen) {
       formulario.elements.tarima.onchange = () => actualizarTarimaSeleccionada(formulario, tipo);
       formulario.elements.almacen_origen.onchange = () => cargarTarimasDisponibles(formulario, tipo);
-    } else {
+    } else if (tipo !== "entrada_produccion") {
       formulario.elements.producto_clave.onchange = (evento) => {
         const producto = estadoAplicacion.catalogos.productos.find(
           (elemento) => elemento.clave === evento.currentTarget.value,
         );
         formulario.elements.unidad.value = producto?.unidad || "";
-        if (tipo === "entrada_produccion") actualizarValidacionProduccion(formulario);
       };
+    }
+    if (tipo === "entrada_produccion") {
+      const listaResultados = $("#produccion-resultados");
+      $("#agregar-resultado-produccion").onclick = () => agregarResultadoProduccion(formulario);
+      listaResultados.onchange = (evento) => {
+        if (!evento.target.matches(".resultado-producto")) return;
+        const producto = estadoAplicacion.catalogos.productos.find(
+          (elemento) => elemento.clave === evento.target.value,
+        );
+        const fila = evento.target.closest(".production-result-row");
+        actualizarCampoKilosResultado(fila, producto);
+        fila.querySelector(".resultado-unidad").textContent = producto
+          ? `Unidad: ${producto.unidad}`
+          : "Selecciona un producto para ver su unidad.";
+        actualizarValidacionProduccion(formulario);
+      };
+      listaResultados.oninput = () => actualizarValidacionProduccion(formulario);
+      listaResultados.onclick = (evento) => {
+        if (!evento.target.matches(".quitar-resultado-produccion")) return;
+        if (listaResultados.children.length === 1) return;
+        evento.target.closest(".production-result-row").remove();
+        const filas = listaResultados.querySelectorAll(".production-result-row");
+        filas.forEach((fila) => {
+          fila.querySelector(".quitar-resultado-produccion").disabled = filas.length === 1;
+        });
+        $("#agregar-resultado-produccion").disabled = false;
+        actualizarValidacionProduccion(formulario);
+      };
+      agregarResultadoProduccion(formulario);
     }
     const campoUbicacion = tipo === "entrada_produccion"
       ? formulario.elements.almacen_destino
@@ -1156,6 +1276,13 @@ async function enviarMovimiento(evento) {
   formulario.dataset.claveIdempotencia ||= crypto.randomUUID();
   const datos = Object.fromEntries(new FormData(formulario).entries());
   datos.clave_idempotencia = formulario.dataset.claveIdempotencia;
+  if (datos.tipo_movimiento === "entrada_produccion") {
+    datos.resultados = [...$("#produccion-resultados").querySelectorAll(".production-result-row")].map((fila) => ({
+      producto_clave: fila.querySelector(".resultado-producto").value,
+      cantidad: fila.querySelector(".resultado-cantidad").value,
+      kilogramos_ocupados: fila.querySelector(".resultado-kilos").value || null,
+    }));
+  }
   if (datos.tipo_movimiento === "detector_metales") datos.almacen_destino = datos.almacen_origen;
   if (document.body.dataset.page === "automatizar" && flujoAutomatizacion) {
     if (flujoAutomatizacion.lineaId) {
@@ -1181,7 +1308,9 @@ async function enviarMovimiento(evento) {
     }
     notificar(resultado.duplicado
       ? `El movimiento de la tarima ${resultado.tarima} ya se había guardado.`
-      : `Movimiento guardado en la tarima ${resultado.tarima}.`);
+      : resultado.resultados?.length > 1
+        ? `Proceso terminado: se registraron ${resultado.resultados.length} productos.`
+        : `Movimiento guardado en la tarima ${resultado.tarima}.`);
   } catch (error) {
     $("#error-movimiento").textContent = error.message;
     $("#error-movimiento").classList.remove("hidden");
@@ -1216,7 +1345,14 @@ function filaKardex(elemento) {
       ${elemento.motivo ? `<small>${escaparHtml(elemento.motivo)}</small>` : ""}</td>
     <td><strong class="kardex-tarima">${escaparHtml(elemento.tarima)}</strong><small>${escaparHtml(elemento.producto_clave)} · ${escaparHtml(elemento.producto)}</small></td>
     <td>${escaparHtml(almacenOrigen)} <span class="arrow">→</span> ${escaparHtml(almacenDestino)}</td>
-    <td class="kardex-quantity">${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}${elemento.tipo_movimiento === "detector_metales" ? "<small>Sin descuento</small>" : ""}</td>
+    <td class="kardex-quantity">${formatearCantidad(elemento.cantidad)} ${escaparHtml(elemento.unidad)}
+      ${elemento.kilogramos_ocupados !== null && elemento.kilogramos_ocupados !== undefined
+        ? `<small>${formatearCantidad(elemento.kilogramos_ocupados)} kg ocupados</small>`
+        : ""}
+      ${elemento.diferencia_kg !== null && elemento.diferencia_kg !== undefined
+        ? `<small>Diferencia del proceso: ${formatearCantidad(elemento.diferencia_kg)} kg (entrada - salida)</small>`
+        : ""}
+      ${elemento.tipo_movimiento === "detector_metales" ? "<small>Sin descuento</small>" : ""}</td>
     <td class="kardex-balance">${saldo}</td><td>${escaparHtml(elemento.usuario_nombre)}</td></tr>`;
 }
 

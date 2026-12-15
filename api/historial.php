@@ -59,6 +59,8 @@ try {
                         $almacenDestino,
                         (float) $fila['cantidad'],
                         $fila['unidad'],
+                        $fila['kilogramos_ocupados'] === null ? null : (float) $fila['kilogramos_ocupados'],
+                        $fila['diferencia_kg'] === null ? null : (float) $fila['diferencia_kg'],
                         $fila['saldo_origen_despues'] === null ? null : (float) $fila['saldo_origen_despues'],
                         $fila['saldo_destino_despues'] === null ? null : (float) $fila['saldo_destino_despues'],
                         $fila['referencia'],
@@ -73,7 +75,7 @@ try {
                 'Kardex-' . date('Y-m-d') . '.xlsx',
                 [
                     'Fecha movimiento', 'Fecha captura', 'Movimiento', 'Tarima', 'Clave', 'Producto',
-                    'Almacén origen', 'Almacén destino', 'Cantidad', 'Unidad', 'Saldo origen después',
+                    'Almacén origen', 'Almacén destino', 'Cantidad', 'Unidad', 'Kilos ocupados', 'Diferencia kg del proceso', 'Saldo origen después',
                     'Saldo destino después', 'Referencia', 'PO', 'Motivo', 'Usuario',
                 ],
                 $filasXlsx
@@ -87,7 +89,7 @@ try {
         $salida = fopen('php://output', 'w');
         fputcsv($salida, [
             'Fecha movimiento', 'Fecha captura', 'Movimiento', 'Tarima', 'Clave', 'Producto',
-            'Almacén origen', 'Almacén destino', 'Cantidad', 'Unidad', 'Saldo origen después',
+            'Almacén origen', 'Almacén destino', 'Cantidad', 'Unidad', 'Kilos ocupados', 'Diferencia kg del proceso', 'Saldo origen después',
             'Saldo destino después', 'Referencia', 'PO', 'Motivo', 'Usuario',
         ], ';', '"', '\\');
         foreach ($filas as $fila) {
@@ -115,6 +117,8 @@ try {
                 texto_seguro_excel($almacenDestino),
                 $fila['cantidad'],
                 texto_seguro_excel($fila['unidad']),
+                $fila['kilogramos_ocupados'],
+                $fila['diferencia_kg'],
                 texto_seguro_excel($fila['saldo_origen_despues']),
                 texto_seguro_excel($fila['saldo_destino_despues']),
                 texto_seguro_excel($fila['referencia']),

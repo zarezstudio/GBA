@@ -14,7 +14,11 @@ try {
     }
     exigir_metodo('POST');
     $usuario = exigir_rol(['operador', 'supervisor']);
-    $resultado = crear_movimiento($usuario, datos_solicitud());
+    $datos = datos_solicitud();
+    $resultado = ($datos['tipo_movimiento'] ?? '') === 'entrada_produccion'
+        && array_key_exists('resultados', $datos)
+        ? crear_resultados_produccion($usuario, $datos)
+        : crear_movimiento($usuario, $datos);
     responder_json($resultado, 201);
 } catch (Throwable $error) {
     error_api($error);
